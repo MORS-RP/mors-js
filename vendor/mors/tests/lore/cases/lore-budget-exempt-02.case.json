@@ -1,0 +1,112 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-budget-exempt-02",
+  "description": "Step 8 with an exempt entry whose cost decides another entry: merged tokens 100; the exempt entry costs 80, then a priority-1 entry of 30 and a priority-0 entry of 15. `budget_exempt` entries are admitted without a check and their cost is subtracted from what is left, so the 30 does not fit the 20 left (`budget_cut`, `cost.left` 20, the room of the budget that cut it) and the 15 does. This case was held until revision 2 settled the question; the expectations stand as first derived. Expectations derived by hand from the Lore 0.1 revision 2 text. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/budget-exempt-held.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Wind is rising."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "How bad?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Bad enough to tie everything down."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Is a storm coming? Should I fetch a rope or a net?"
+    }
+  ],
+  "greeting": 0,
+  "cost": {
+    "kind": "fixed",
+    "costs": {
+      "town/storm-law": 80,
+      "town/ropes": 30,
+      "town/nets": 15
+    }
+  },
+  "budget": {
+    "tokens": 100
+  },
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/nets",
+        "town/storm-law"
+      ]
+    },
+    "texts": {
+      "after_character": "Nets are taken in before the first gust.\nIn a storm every boat must be double-moored, by order of the harbourmaster."
+    },
+    "decisions": [
+      {
+        "entry": "town/storm-law",
+        "result": "delivered",
+        "via": "key",
+        "cost": {
+          "units": 80
+        },
+        "matched_keys": [
+          "storm"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/ropes",
+        "result": "stopped",
+        "stage": "admission",
+        "reason": "budget_cut",
+        "via": "key",
+        "cost": {
+          "units": 30,
+          "left": 20
+        },
+        "matched_keys": [
+          "rope"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/nets",
+        "result": "delivered",
+        "via": "key",
+        "cost": {
+          "units": 15
+        },
+        "matched_keys": [
+          "net"
+        ],
+        "pass": 0
+      }
+    ],
+    "passes": 1,
+    "budget_used": 95,
+    "diagnostics": []
+  }
+}

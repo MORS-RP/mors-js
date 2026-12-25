@@ -1,0 +1,123 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-timers-swipe-01",
+  "description": "§6.4 timers derived from the activation history across a swipe. lore-timers-swipe-01 and -02 have the same chat except m4, which has two swipes: on the path of -01 the kept swipe activated `bell` and `ferry` (their rolls passed when m4 was generated), on the path of -02 the other swipe activated nothing (its rolls failed); m4 was generated with its own seed, and seed 3 is the seed of the generation under test. m2 activated `lamp` in both. Generations on the path: m2, m4, then the generation under test; the current buffer (m4, m5) holds `lamp` and `ferry` but not `bell`. `lamp` (cooldown 1) fired two generations ago; `bell` (sticky 1, p 0.3, secondary `horn`) and `ferry` (cooldown 2, p 0.5) fired one generation ago on -01's path only. `bell` is delivered in -01 only if a sticky entry skips both step 4 and step 5: its secondary key `horn` was in the buffer when m4 was generated (m3) but is not in the current buffer, and its would-be roll (u 0.3438) is not below 0.3. No sticky entry appears in two generations. Timers count generations: only assistant messages with `activated` count (§6.4, FORMAT). This case: the swipe that activated `bell` and `ferry` is on the path. Generations on the path are m2 and m4; `lamp` fired at m2, so its cooldown 1 covered m4 only (§6.4). Expectations derived by hand from the Lore 0.1 text and checked against revision 2. `passes` is listed under revision 3 (§6 step 7). Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "harbour",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/timers.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The harbour is quiet tonight."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Light the lamp, would you?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Done. It burns low, but it burns.",
+      "activated": [
+        "harbour/lamp"
+      ]
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Is that the bell? Or the ferry horn?"
+    },
+    {
+      "id": "m4",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "That was the signal from the quay. Hold on.",
+      "activated": [
+        "harbour/bell",
+        "harbour/ferry"
+      ]
+    },
+    {
+      "id": "m5",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Then I will take the lamp and walk down to the ferry."
+    }
+  ],
+  "greeting": 0,
+  "seed": "3",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "harbour/bell",
+        "harbour/lamp"
+      ]
+    },
+    "texts": {
+      "after_character": "The harbour bell is rung once for a ship in, twice for a ship lost.\nThe harbour lamp is trimmed at dusk and at midnight."
+    },
+    "decisions": [
+      {
+        "entry": "harbour/lamp",
+        "result": "delivered",
+        "via": "key",
+        "pass": 0,
+        "matched_keys": [
+          "lamp"
+        ]
+      },
+      {
+        "entry": "harbour/bell",
+        "result": "delivered",
+        "via": "sticky",
+        "pass": 0,
+        "roll": null
+      },
+      {
+        "entry": "harbour/ferry",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "cooldown",
+        "roll": null
+      }
+    ],
+    "rolls": [
+      {
+        "address": [
+          "prob",
+          "harbour",
+          "bell",
+          "0"
+        ],
+        "u": null
+      },
+      {
+        "address": [
+          "prob",
+          "harbour",
+          "ferry",
+          "0"
+        ],
+        "u": null
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

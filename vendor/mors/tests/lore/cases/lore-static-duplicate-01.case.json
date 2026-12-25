@@ -1,0 +1,88 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-static-duplicate-01",
+  "description": "§3.1 `duplicate_id`: two entries share the id `lamp-post`, both keyed on a word in the buffer; `quay-steps` is the control. Every entry that shares the id is invalid: the engine skips both, reports one `lore.invalid` (level error) per invalid entry and check, and uses the rest of the book. Both invalid entries are named by the one ref `town/lamp-post` (FORMAT Refs), so the expected decision is compared against each and the two diagnostics carry the same ref. Expectations derived by hand from the Lore 0.1 revision 2 text. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/static-duplicate.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "It's getting dark."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Are the lamps lit?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Some of them."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Light the lamp by the quay, then."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/quay-steps"
+      ]
+    },
+    "texts": {
+      "after_character": "The quay steps are slippery at low tide."
+    },
+    "decisions": [
+      {
+        "entry": "town/lamp-post",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "invalid"
+      },
+      {
+        "entry": "town/quay-steps",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/lamp-post",
+        "check": "duplicate_id"
+      },
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/lamp-post",
+        "check": "duplicate_id"
+      }
+    ]
+  }
+}

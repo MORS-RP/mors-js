@@ -1,0 +1,112 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-group-order-01",
+  "description": "Step 6 `select: order`: three members of `tide-bell`, all candidates, with orders 10, 30 and 20 (no tie). Every member declares the same `select` (members that disagree are tested by lore-group-select-01). Note the direction: the group keeps the highest `order`, while placement puts lower `order` first. The book has no namespace, so `tide-bell` is a local group of binding `town`, and nothing is drawn at its `lgroup` address. Expectations derived by hand from the Lore 0.1 revision 2 text. `passes` is listed under revision 3 (§6 step 7). Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/group-order.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Listen."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "To what?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The tide is turning."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Which bell is that?"
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/flood-bell"
+      ],
+      "before_character": []
+    },
+    "texts": {
+      "after_character": "The flood signal is the loudest sound in the harbour.",
+      "before_character": ""
+    },
+    "decisions": [
+      {
+        "entry": "town/ebb-bell",
+        "result": "stopped",
+        "stage": "selection",
+        "reason": "group_lost",
+        "via": "key",
+        "group": {
+          "name": "tide-bell",
+          "winner": "town/flood-bell"
+        },
+        "matched_keys": [
+          "bell"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/flood-bell",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "bell"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/slack-bell",
+        "result": "stopped",
+        "stage": "selection",
+        "reason": "group_lost",
+        "via": "key",
+        "group": {
+          "name": "tide-bell",
+          "winner": "town/flood-bell"
+        },
+        "matched_keys": [
+          "bell"
+        ],
+        "pass": 0
+      }
+    ],
+    "rolls": [
+      {
+        "address": [
+          "lgroup",
+          "town",
+          "tide-bell",
+          "0"
+        ],
+        "u": null
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

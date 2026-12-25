@@ -1,0 +1,385 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import {
+  init,
+  loadPreset,
+  loadLorebooks,
+  activate,
+  assemble,
+  commit,
+  manual,
+  reprocess,
+  processMessage,
+  displayMessage,
+} from '../dist/index.js'
+import { Scope, compile } from '@mors-rp/logic'
+import { checkTrace } from './check-trace.mjs'
+await init()
+const lore = { id: 'world', source: { from: 'lore', anchor: 'after_character' } }
+const history = { id: 'log', source: { from: 'history' } }
+const variables = [{ name: 'score', scope: 'chat', type: 'number', default: 1 }]
+const captures = [
+  { id: 'win', pattern: '\\[win (\\d+)\\]', ops: [{ op: 'add', var: 'chat.score', value: '$1' }] },
+]
+const counter = {
+  id: 'inc',
+  content:
+    "{{#set chat.score=chat.score+1}}{{chat.score}} {{pick(['a','b'],'k')}} {{pick(['a','b'],'k')}}",
+}
+function fixture(extra = {}) {
+  const result = loadPreset({
+    format: 'mors.preset',
+    version: '0.1',
+    name: 'Test',
+    id: 'local',
+    blocks: [counter, lore, history],
+    variables,
+    captures,
+    ...extra,
+  })
+  assert.equal(result.ok, true, JSON.stringify(result.diagnostics))
+  return result.preset
+}
+async function run(input, reply) {
+  const turn = await assemble(input)
+  if (input.trace) checkTrace(turn.trace, input)
+  const result = await commit(turn, reply)
+  if (input.trace) checkTrace(result.trace, input)
+  return { turn, ...result }
+}
+test('S0 isolates even same-template writes and matches without changing state', async () => {
+  const preset = fixture({ requires: { state: 'S2' } })
+  const done = await run({ preset, stateLevel: 'S0', trace: true, seed: '0' }, { text: 'Okay [win 7]' })
+  assert.equal(done.turn.messages[0].content[0], '1')
+  assert.equal(done.turn.assembly.draws.length, 2)
+  assert.equal(done.stored, 'Okay')
+  assert.deepEqual(done.stateAfter, { chat: { score: 1 }, picks: {} })
+  assert.deepEqual(done.commit, { template: [], picks: {}, captures: [] })
+  assert.deepEqual(
+    done.turn.diagnostics.map((d) => d.code),
+    ['state.level', 'state.unsupported'],
+  )
+  assert.equal(done.diagnostics[0].code, 'state.unsupported')
+  preset.free()
+})
+test('S1, S2, selected swipes, forks, hidden history, manual changes and reprocessing', async () => {
+  const preset = fixture(),
+    before = { chat: { score: 1 }, picks: {} }
+  const change = manual(preset, before, [{ op: 'add', var: 'chat.score', value: 4 }])
+  assert.equal(before.chat.score, 1)
+  const swipes = [
+    {
+      content: 'Edited [win 5]',
+      commit: {
+        template: [{ op: 'set', var: 'chat.score', value: 3 }],
+        captures: [{ op: 'add', var: 'chat.score', value: 1 }],
+      },
+      manual: [change.manual],
+    },
+    { content: 'Other' },
+  ]
+  const message = { role: 'assistant', id: 'a', swipes, active: 0, hidden: true }
+  const input = { preset, history: [message], trace: { includeText: true } }
+  const updated = await reprocess(input, 'a')
+  assert.equal(updated.stored, swipes[0].content)
+  assert.deepEqual(updated.commit.captures, [{ op: 'add', var: 'chat.score', value: 5 }])
+  swipes[0].commit = updated.commit
+  for (const stateLevel of ['S1', 'S2']) {
+    const done = await run({ ...input, stateLevel }, { text: 'OK [win 2]' })
+    assert.equal(done.turn.snapshot.chat.score, 12)
+    assert.equal(done.stateAfter.chat.score, 15)
+    assert.equal(done.turn.assembly.draws.length, 1)
+    assert.equal(done.turn.messages.length, 1)
+  }
+  message.active = 1
+  const branch = await run(input, { text: 'Other' })
+  assert.equal(branch.turn.snapshot.chat.score, 1)
+  const replacement = await run({ ...input, gen: { type: 'swipe', target: 'a' } }, { text: 'New' })
+  assert.equal(replacement.turn.snapshot.chat.score, 1)
+  preset.free()
+})
+test('starts_reply and provider-specific delivery, canonical stays intact', async () => {
+  const preset = fixture({
+    blocks: [
+      lore,
+      { id: 'main', content: 'One' },
+      { id: 'other', content: 'Two' },
+      history,
+      { id: 'open', role: 'assistant', content: '[win', starts_reply: true },
+    ],
+  })
+  const input = {
+    preset,
+    model: { prefill: true },
+    history: [{ id: 'u', role: 'user', content: 'Go' }],
+    trace: { includeText: true },
+  }
+  for (const includesPrefill of [true, false]) {
+    const done = await run(input, {
+      includesPrefill,
+      text: (includesPrefill ? '[win' : '') + ' 4] Done',
+    })
+    assert.equal(done.stateAfter.chat.score, 5)
+    assert.equal(done.stored, 'Done')
+    assert.equal(done.turn.toChatMessages({ api: 'anthropic' }).system, 'One\nTwo')
+    assert.equal(done.turn.toChatMessages({ api: 'openai', mergeSystem: true }).messages.length, 3)
+    assert.equal(done.turn.messages.length, 4)
+  }
+  const unsupported = await run({ ...input, model: { prefill: false } }, { text: ' 4] Done' })
+  assert.equal(unsupported.stored, ' 4] Done')
+  assert.equal(unsupported.turn.toChatMessages({ api: 'openai' }).messages.length, 3)
+  assert.equal(unsupported.turn.diagnostics.at(-1).code, 'assembly.prefill_unsupported')
+  preset.free()
+})
+test('integrated Lore and HMAC protect text, book, computed keys, matches and stored values', async () => {
+  const preset = fixture({
+    blocks: [{ id: 'main', content: "{{global['secretKey']}} {{char}}" }, counter, lore, history],
+  })
+  const entries = [
+    {
+      id: 'lamp',
+      content: 'Luminous Pearl',
+      activation: { mode: 'triggered', triggers: [{ type: 'keyword', keys: ['Straße'] }] },
+    },
+    {
+      id: 'depth',
+      content: 'Watch',
+      activation: { mode: 'always' },
+      placement: { slot: 'at_depth', depth: 1 },
+    },
+    {
+      id: 'lost',
+      content: 'Hidden',
+      activation: { mode: 'always' },
+      placement: { slot: 'named', name: 'away' },
+    },
+  ]
+  const books = loadLorebooks([
+    {
+      binding: 'book',
+      kind: 'character',
+      json: { format: 'mors.lore', version: '0.1', book: { name: 'Pearl ledger' }, entries },
+    },
+  ])
+  assert.equal(books.ok, true, JSON.stringify(books.diagnostics))
+  const key = crypto.getRandomValues(new Uint8Array(32))
+  const input = {
+    preset,
+    books,
+    card: { name: 'Aleks' },
+    global: { secretKey: 'key value' },
+    history: [{ id: 'm1', role: 'user', content: 'STRASSE' }],
+    seed: () => 42n,
+    trace: { mode: 'replayed', key },
+  }
+  const done = await run(input, { text: 'Private [win 4]' })
+  assert.equal(done.turn.messages.at(-3).content, 'Luminous Pearl')
+  assert.equal(done.trace.turns[0].deliveries.length, 2)
+  assert.equal(done.activated.length, 3)
+  const data = JSON.stringify(done.trace)
+  for (const s of [
+    'Luminous',
+    'Private',
+    'STRASSE',
+    'Straße',
+    'Pearl ledger',
+    'secretKey',
+    'key value',
+    'Aleks',
+  ])
+    assert(!data.includes(s), s)
+  assert.equal(
+    done.trace.turns[0].commit.stored.$redacted.digest,
+    'hmac-sha256:' + createHmac('sha256', key).update('Private').digest('hex'),
+  )
+  assert.equal(
+    done.trace.run.redaction.key_id,
+    createHmac('sha256', key).update('mors.trace.key_id').digest('hex').slice(0, 16),
+  )
+  assert.equal(done.trace.turns[0].assembly.reads[0].path, 'global[?]')
+  preset.free()
+})
+test('timeouts interrupt matching, roll back captures, leave the worker reusable', async () => {
+  const preset = fixture({
+    captures: [{ ...captures[0], pattern: '(a|aa)*c' }],
+    transforms: [
+      {
+        id: 'slow',
+        profile: 'native',
+        find: '(a+)+b',
+        inputs: ['assistant'],
+        effects: ['stored'],
+        replace: 'x',
+      },
+    ],
+  })
+  const text = 'a'.repeat(150)
+  const result = await run({ preset, trace: true, timeoutMs: 10 }, { text })
+  assert.equal(result.stored, text)
+  assert.equal(result.commit.capture_error.reason, 'timeout')
+  assert.equal(result.diagnostics[1].code, 'transform.timeout')
+  const message = await processMessage({ preset }, { role: 'assistant', content: 'ab' })
+  assert.equal(message.stored, 'x')
+  preset.free()
+})
+test('display allows inert formatting and suppresses active markup', async () => {
+  const preset = fixture()
+  const d = await run(
+    { preset },
+    {
+      text: '<b>fine</b><a href="javascript:alert(1)">x</a><script>alert(1)</script><div onclick="evil()">X</div>',
+    },
+  )
+  assert.match(d.display, /^<b>fine<\/b>/)
+  assert.doesNotMatch(d.display, /<(?:script|a |div )/)
+  assert.equal(d.trace, undefined)
+  preset.free()
+})
+test('manual JSON Patch handles all six operations and treats object keys as data', () => {
+  const preset = fixture({ variables: [...variables, { scope: 'chat', name: 'doc', type: 'map' }] })
+  const before = { chat: { doc: { arr: [1, 2], a: {} } }, picks: {} }
+  const ops = [
+    { op: 'test', path: '/arr/1', value: 2 },
+    { op: 'move', from: '/arr/0', path: '/arr/-' },
+    { op: 'copy', from: '/arr', path: '/a/b' },
+    { op: 'replace', path: '/a/b/0', value: 8 },
+    { op: 'remove', path: '/arr/0' },
+    { op: 'add', path: '/__proto__', value: { polluted: true } },
+  ]
+  const result = manual(preset, before, [{ op: 'patch', var: 'chat.doc', value: ops }])
+  assert.deepEqual(result.state.chat.doc.arr, [1])
+  assert.deepEqual(result.state.chat.doc.a.b, [8, 1])
+  assert.equal({}.polluted, undefined)
+  assert.throws(() =>
+    manual(preset, before, [
+      { op: 'patch', var: 'chat.doc', value: [...ops, { op: 'test', path: '/arr/0', value: '1' }] },
+    ]),
+  )
+  assert.deepEqual(before.chat.doc.arr, [1, 2])
+  preset.free()
+})
+test('custom host, one item rollback, staged writes, no leaked counters across scopes', () => {
+  const policy = {
+    read: ['room'],
+    write: { room: { strict: true, staged: true, types: { score: 'number' } } },
+    random: true,
+  }
+  const item = compile("{{#set room.score=1}}{{pick([1], 'p')}}{{random(2)}}", { policy })
+  const scope = new Scope({ draws: 9999, roots: { room: { score: 0 } } })
+  const e = scope.run(item)
+  assert.equal(e.limit, 'draws')
+  assert.equal(scope.state.draws, 10000)
+  assert.deepEqual(scope.state.picks, {})
+  assert.equal(scope.state.roots.room.score, 0)
+  const fresh = new Scope()
+  assert.equal(fresh.run(item).output, '12')
+  assert.deepEqual(fresh.state.picks, { p: 1 })
+  scope.free()
+  fresh.free()
+  item.free()
+})
+test('quiet, impersonation, failed, and stopped discard effects, preview omits commit', async () => {
+  const preset = fixture()
+  for (const type of ['quiet', 'impersonate', 'normal']) {
+    const done = await run({ preset, gen: { type }, trace: true }, { text: '[win 4]', status: 'failed' })
+    assert.equal(done.commit, null)
+    assert.equal(done.stored, null)
+    assert.equal(done.stateAfter.chat.score, 1)
+  }
+  const view = await run({ preset, trace: { mode: 'preview' } }, { text: 'preview' })
+  assert(!view.trace.turns[0].commit)
+  preset.free()
+})
+test('private action traces redact edits, manual values and reprocessing', async () => {
+  const preset = fixture()
+  const message = { role: 'assistant', id: 'a', content: 'Secret [win 7]' }
+  const input = { preset, history: [message] }
+  const update = await reprocess(input, 'a')
+  message.commit = update.commit
+  const change = manual(
+    preset,
+    { chat: { score: 8 }, picks: {} },
+    [{ op: 'set', var: 'chat.score', value: 9 }],
+    'a',
+  )
+  message.manual = [change.manual]
+  const edit = await processMessage(input, { ...message, content: 'Secret edit' }, true)
+  message.content = edit.stored
+  const sent = await processMessage(input, { id: 'u', role: 'user', content: 'Secret request' })
+  const done = await run(
+    {
+      ...input,
+      history: [message, { id: 'u', role: 'user', content: sent.stored }],
+      trace: { events: [update.event, change.event, edit.event, sent.event] },
+    },
+    { text: 'Later' },
+  )
+  assert.equal(done.trace.events.length, 4)
+  assert(!JSON.stringify(done.trace).includes('Secret'))
+  assert.equal(done.turn.snapshot.chat.score, 9)
+  preset.free()
+})
+test('recursion attributes a regex hit to the matching entry and isolates malformed siblings', async () => {
+  const entries = [
+    { id: 'a', content: 'Pond', activation: { mode: 'always' } },
+    { id: 'b', content: 'Lantern', activation: { mode: 'always' } },
+    {
+      id: 'c',
+      content: 'Awake',
+      activation: { mode: 'triggered', triggers: [{ type: 'regex', pattern: 'Lantern' }] },
+    },
+    { id: 'bad', content: 'Broken', activation: { mode: 'always', scan: { sources: null } } },
+    null,
+  ]
+  const books = loadLorebooks([
+    {
+      binding: 'x',
+      kind: 'global',
+      json: { format: 'mors.lore', version: '0.1', book: { name: 'Night' }, entries },
+    },
+  ])
+  assert.equal(books.ok, false)
+  assert.ok(books.diagnostics.some((d) => d.data?.index === 4))
+  const result = await activate(books, { seed: '0' })
+  assert.deepEqual(result.decisions.find((d) => d.entry === 'x/c').woken_by, ['x/b'])
+  assert.deepEqual(result.activated, ['x/a', 'x/b', 'x/c'])
+})
+test('displaying history uses message state and leaves stored text untouched', async () => {
+  const preset = fixture({
+    transforms: [
+      { id: 'store', find: 'note', replace: 'stored twice', inputs: ['assistant'], effects: ['stored'] },
+      {
+        id: 'show',
+        find: 'note',
+        replace: '{{chat.score}}',
+        depth: { min: 1 },
+        inputs: ['assistant', 'reasoning'],
+        effects: ['display'],
+      },
+    ],
+  })
+  const history = [
+    {
+      id: 'one',
+      role: 'assistant',
+      content: 'note',
+      reasoning: 'note',
+      commit: { captures: [{ op: 'add', var: 'chat.score', value: 1 }] },
+    },
+    {
+      id: 'two',
+      role: 'assistant',
+      content: 'note',
+      manual: [{ ops: [{ op: 'add', var: 'chat.score', value: 2 }] }],
+    },
+  ]
+  const input = { preset, history }
+  const first = await displayMessage(input, 'one')
+  assert.equal(first.display, '2')
+  assert.equal(first.reasoning, '2')
+  assert.equal((await displayMessage({ ...input, stateLevel: 'S1' }, 'one')).display, '4')
+  assert.equal((await displayMessage(input, 'two')).display, 'note')
+  assert.equal(history[0].content, 'note')
+  preset.free()
+})

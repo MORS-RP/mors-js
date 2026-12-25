@@ -1,0 +1,34 @@
+name: Engine conformance
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check pinned MORS files and Logic package
+        working-directory: vendor
+        run: |
+          sha256sum --check --quiet SHA256SUMS
+          sha256sum --check logic/SHA256SUMS
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build
+      - name: Run WASM, Lore, Preset, Trace and integration checks
+        run: |
+          node test/runtime.mjs
+          npm test
+      - name: Test offline installation and README example
+        run: npm run test:packages
+      - name: Exercise browser workers and Web Crypto
+        run: |
+          npx playwright install --with-deps chromium
+          npm run browser

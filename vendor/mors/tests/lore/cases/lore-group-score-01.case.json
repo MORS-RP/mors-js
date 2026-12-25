@@ -1,0 +1,104 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-group-score-01",
+  "description": "Step 6 `select: score`. Buffer (m2, m3) holds `cellar`, `barrel` and `lantern`, each exactly once. `smuggler` matches two distinct keys of its one keyword trigger, `ghost` and `taxman` one each; the top score is unique, so no weight tie-break is needed, and the low weight of `smuggler` shows that score comes before weight. An entry's score is the number of distinct primary keys that matched (step 6), and the weighted choice is drawn only when more than one member is tied, so nothing is drawn at the group's `lgroup` address. Expectations derived by hand from the Lore 0.1 text and checked against revision 2. `passes` is listed under revision 3 (§6 step 7). Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/group-score.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The inn is older than the harbour."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Is there a cellar?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "There is."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Someone left a lantern by the cellar door, next to a barrel."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/smuggler"
+      ],
+      "before_character": []
+    },
+    "texts": {
+      "after_character": "Smugglers used the inn when it still had a sea door.",
+      "before_character": ""
+    },
+    "decisions": [
+      {
+        "entry": "town/smuggler",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "cellar",
+          "barrel"
+        ]
+      },
+      {
+        "entry": "town/ghost",
+        "result": "stopped",
+        "stage": "selection",
+        "reason": "group_lost",
+        "via": "key",
+        "group": {
+          "name": "rumour",
+          "winner": "town/smuggler"
+        }
+      },
+      {
+        "entry": "town/taxman",
+        "result": "stopped",
+        "stage": "selection",
+        "reason": "group_lost",
+        "via": "key",
+        "group": {
+          "name": "rumour",
+          "winner": "town/smuggler"
+        }
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [],
+    "rolls": [
+      {
+        "address": [
+          "lgroup",
+          "town",
+          "rumour",
+          "0"
+        ],
+        "u": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-secondary-01",
+  "description": "Step 4 secondary filter, the four logics, one passing and one failing entry each, all with primary key `quay` against one buffer (m2, m3) that holds `rope` and `tar` and lacks `anchor` and `sail`. `always-with-secondary` is an `always` entry with a secondary filter that would fail: `secondary` removes a candidate only when every route that made it one was a keyword or regex match, so an `always` candidate skips it (step 4). A keyed entry that passed its filter is reported via `secondary`, and `matched_keys` lists its primary key only (§6.9). Expectations derived by hand from the Lore 0.1 text and checked against revision 2. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/secondary.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The fish market opens at dawn."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Where do the boats tie up?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "At the quay, where the rope coils sit beside the tar barrels."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Show me."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/always-with-secondary",
+        "town/and-all-pass",
+        "town/and-any-pass",
+        "town/not-all-pass",
+        "town/not-any-pass"
+      ],
+      "before_character": []
+    },
+    "texts": {
+      "after_character": "The quay was paved with stones from the old sea wall.\nRope is dipped in tar on the quay every spring.\nRope coils on the quay belong to the ferry company.\nThe harbourmaster counts the coils every evening.\nOn calm days the quay smells of fish and nothing else.",
+      "before_character": ""
+    },
+    "decisions": [
+      {
+        "entry": "town/and-any-pass",
+        "result": "delivered",
+        "via": "secondary",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/and-any-fail",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "secondary_logic",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/and-all-pass",
+        "result": "delivered",
+        "via": "secondary",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/and-all-fail",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "secondary_logic",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/not-any-pass",
+        "result": "delivered",
+        "via": "secondary",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/not-any-fail",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "secondary_logic",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/not-all-pass",
+        "result": "delivered",
+        "via": "secondary",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/not-all-fail",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "secondary_logic",
+        "matched_keys": [
+          "quay"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/always-with-secondary",
+        "result": "delivered",
+        "via": "constant",
+        "matched_keys": [],
+        "pass": 0
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-candidates-01",
+  "description": "Step 3 candidates (Keyword profile). Each entry probes one route: an `always` entry; a `triggered` entry whose key is in the scan buffer (default depth 2: m2, m3); a `triggered` entry whose key is absent; a disabled entry whose key is present; an entry without `activation` (never a candidate; reported at match with `no_key_match`, §6.9); a `manual` entry whose key is present but which nobody requested (no request input exists; requests are out of scope). Expectations derived by hand from the Lore 0.1 text and checked against revision 2. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/candidates.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Welcome aboard the Kestrel. Mind your head."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Thanks. Is the galley open yet?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Soon. The cook is still arguing with the stove."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Then tell me about the canal locks while we wait."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/canal-locks",
+        "town/tide-tables"
+      ],
+      "before_character": []
+    },
+    "texts": {
+      "after_character": "Brindlemouth has seven canal locks; the third leaks and everyone knows it.\nThe Kestrel sails on the morning ebb and returns on the evening flood.",
+      "before_character": ""
+    },
+    "decisions": [
+      {
+        "entry": "town/tide-tables",
+        "result": "delivered",
+        "via": "constant"
+      },
+      {
+        "entry": "town/canal-locks",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "locks"
+        ]
+      },
+      {
+        "entry": "town/hold",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "no_key_match"
+      },
+      {
+        "entry": "town/stove",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "disabled"
+      },
+      {
+        "entry": "town/low-beam",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "no_key_match"
+      },
+      {
+        "entry": "town/cook",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "manual_not_requested"
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-recursion-0-tags-01",
+  "description": "Tag chaining with max_recursion 0: an `always` entry emits `log-lore`; `first-entry` has the tag trigger `log-lore`. Tag chaining and text recursion share the recursion passes, so with `max_recursion: 0` neither tags nor lore text wake further entries: `first-entry` would become a candidate in pass 1, which its effective `max_recursion` does not allow, so it stops at match with `recursion_limit` and `pass` 1, the pass that would have run, and no pass after pass 0 runs. This case was held until revision 2 settled the question; the expectations stand as first derived. Expectations derived by hand from the Lore 0.1 revision 2 text. Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/recursion-0-tags.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The harbour office is open."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Can I see the records?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "If you sign the book."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "I will sign."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/harbour-log"
+      ]
+    },
+    "texts": {
+      "after_character": "The harbour log records every arrival since the founding."
+    },
+    "decisions": [
+      {
+        "entry": "town/harbour-log",
+        "result": "delivered",
+        "via": "constant",
+        "pass": 0,
+        "matched_keys": []
+      },
+      {
+        "entry": "town/first-entry",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "recursion_limit",
+        "pass": 1,
+        "matched_keys": []
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

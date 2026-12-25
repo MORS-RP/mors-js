@@ -1,0 +1,129 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-outlet-01",
+  "description": "§5.1 unplaced slots. The host places `before_character`, `after_character`, every depth, and the named outlet `scene`, but not `before_examples` and not the outlet `cellar`. `stage-set` targets `scene`; `cellar-note` targets the unplaced `cellar` (its entries are dropped, never moved); `sample-line` targets the unplaced ordinary slot `before_examples` (falls back to `after_character`, where it is appended after `harbour-view`, which that slot holds itself); `depth-note` is a single `at_depth` 1 entry with the default role. `by_slot` shows where entries end after §5.1; each unplaced slot or outlet that has entries is reported once with `lore.unbound_anchor` (`fallback` `null` when its entries are dropped). Expectations derived by hand from the Lore 0.1 text and checked against revision 2. `passes` is listed under revision 3 (§6 step 7). Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/outlet.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Come in, quickly."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "What is that noise?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Rain."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "And under the floor?"
+    }
+  ],
+  "greeting": 0,
+  "placed": {
+    "slots": [
+      "before_character",
+      "after_character",
+      "at_depth"
+    ],
+    "outlets": [
+      "scene"
+    ]
+  },
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "before_character": [],
+      "after_character": [
+        "town/harbour-view",
+        "town/sample-line"
+      ],
+      "before_examples": [],
+      "named:scene": [
+        "town/stage-set"
+      ],
+      "named:cellar": [],
+      "at_depth:1:system": [
+        "town/depth-note"
+      ]
+    },
+    "texts": {
+      "after_character": "From the window the whole harbour is visible.\nMaren speaks in short sentences and never apologises.",
+      "before_examples": "",
+      "named:scene": "Rain drums on the tin roof of the harbour office.",
+      "named:cellar": "",
+      "at_depth:1:system": "Keep the scene at night."
+    },
+    "decisions": [
+      {
+        "entry": "town/stage-set",
+        "result": "delivered",
+        "via": "constant",
+        "pass": 0
+      },
+      {
+        "entry": "town/cellar-note",
+        "result": "stopped",
+        "stage": "placement",
+        "reason": "unbound_outlet",
+        "via": "constant",
+        "pass": 0
+      },
+      {
+        "entry": "town/harbour-view",
+        "result": "delivered",
+        "via": "constant",
+        "pass": 0
+      },
+      {
+        "entry": "town/sample-line",
+        "result": "delivered",
+        "via": "constant",
+        "pass": 0
+      },
+      {
+        "entry": "town/depth-note",
+        "result": "delivered",
+        "via": "constant",
+        "pass": 0
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [
+      {
+        "code": "lore.unbound_anchor",
+        "level": "warning",
+        "slot": "before_examples",
+        "fallback": "after_character"
+      },
+      {
+        "code": "lore.unbound_anchor",
+        "level": "warning",
+        "slot": "named:cellar",
+        "fallback": null
+      }
+    ]
+  }
+}

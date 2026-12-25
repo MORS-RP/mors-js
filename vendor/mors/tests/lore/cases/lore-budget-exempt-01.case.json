@@ -1,0 +1,111 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-budget-exempt-01",
+  "description": "Step 8 `budget_exempt`: the merged budget is tokens 100, max_entries 2; an exempt entry (cost 30) and three non-exempt entries of cost 20 at priorities 2, 1, 0. The exempt entry always fits and does not count toward max_entries. The exempt entry's cost is subtracted from what is left (step 8); the costs were chosen so that admission would be the same without that, and only the `cost.left` of the entry cut by max_entries (a `budget_cut`) shows it. Expectations derived by hand from the Lore 0.1 text and checked against revision 2. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/budget-exempt.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The harbour office smells of ink."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "And of fish."
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Everything here smells of fish."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Ask the chandler about the beacon, the pilot and the mooring fees."
+    }
+  ],
+  "greeting": 0,
+  "cost": {
+    "kind": "fixed",
+    "costs": {
+      "town/beacon-law": 30,
+      "town/pilots": 20,
+      "town/moorings": 20,
+      "town/chandlery": 20
+    }
+  },
+  "budget": {
+    "tokens": 100,
+    "max_entries": 2
+  },
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/beacon-law",
+        "town/moorings",
+        "town/pilots"
+      ]
+    },
+    "texts": {
+      "after_character": "The beacon must be lit whenever a ship is expected, by law.\nMooring fees are paid weekly, in advance.\nPilots are required for any ship over forty tons."
+    },
+    "decisions": [
+      {
+        "entry": "town/beacon-law",
+        "result": "delivered",
+        "via": "key",
+        "cost": {
+          "units": 30
+        }
+      },
+      {
+        "entry": "town/pilots",
+        "result": "delivered",
+        "via": "key",
+        "cost": {
+          "units": 20
+        }
+      },
+      {
+        "entry": "town/moorings",
+        "result": "delivered",
+        "via": "key",
+        "cost": {
+          "units": 20
+        }
+      },
+      {
+        "entry": "town/chandlery",
+        "result": "stopped",
+        "stage": "admission",
+        "reason": "budget_cut",
+        "via": "key",
+        "cost": {
+          "units": 20,
+          "left": 30
+        }
+      }
+    ],
+    "passes": 1,
+    "budget_used": 70,
+    "diagnostics": []
+  }
+}

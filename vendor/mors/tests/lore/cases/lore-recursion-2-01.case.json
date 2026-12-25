@@ -1,0 +1,99 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-recursion-2-01",
+  "description": "Step 7 with max_recursion 2 and a text chain: the chat names the inn; `anchor-inn` mentions the cooper, `cooper` mentions the kiln, `kiln` mentions the glassblower. Each key appears first in the content of the entry before it in the chain (and otherwise only in its own entry's content), so a cumulative or a per-pass lore buffer gives the same matches. The chain needs three recursion passes, one more than allowed. `lore` is listed in `sources`. The entry the chain would wake in pass 3 stops at match with `recursion_limit`, `pass` 3; its `matched_keys` lists `glassblower`, the key found in the lore buffer of pass 3, although that pass does not run (Trace §2). Expectations derived by hand from the Lore 0.1 text and checked against revision 2; `matched_keys` on `glassblower` follows Trace 0.2 revision 4. Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/recursion-2.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Thirsty?"
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Very."
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Then the lower town it is."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Is the inn still open?"
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/anchor-inn",
+        "town/cooper",
+        "town/kiln"
+      ]
+    },
+    "texts": {
+      "after_character": "The Anchor Inn buys its casks from the cooper next door.\nThe cooper bends staves over a fire fed from the kiln.\nThe kiln's spare heat goes to the glassblower across the lane."
+    },
+    "decisions": [
+      {
+        "entry": "town/anchor-inn",
+        "result": "delivered",
+        "via": "key",
+        "pass": 0,
+        "matched_keys": [
+          "inn"
+        ]
+      },
+      {
+        "entry": "town/cooper",
+        "result": "delivered",
+        "via": "recursion",
+        "pass": 1,
+        "woken_by": [
+          "town/anchor-inn"
+        ]
+      },
+      {
+        "entry": "town/kiln",
+        "result": "delivered",
+        "via": "recursion",
+        "pass": 2,
+        "woken_by": [
+          "town/cooper"
+        ]
+      },
+      {
+        "entry": "town/glassblower",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "recursion_limit",
+        "pass": 3,
+        "matched_keys": [
+          "glassblower"
+        ]
+      }
+    ],
+    "passes": 3,
+    "diagnostics": []
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-unsupported-01",
+  "description": "§4.2 with the Keyword profile. Every entry's keyword is in the buffer except `harbour-gossip`'s (it has only a tag trigger). `weather-luck` uses `probability` (0.5) and `ferry-rota` uses `group` (Extended), each with a value that can change the outcome: the entry is suppressed (eligibility, `unsupported_condition`) and reported with `lore.unsupported`, never activated as if the condition were absent. `harbour-gossip` uses a tag trigger (also suppressed). `town-crier` has `emits`, which a Keyword engine does not follow, with no diagnostic. `top-notice` asks for `prompt_top`, a slot outside the Keyword profile: its entries are delivered at `after_character`, as §5.1 does for an unplaced slot (with `lore.unbound_anchor`), appended after the entries of that slot. `harbour` is the control. Expectations derived by hand from the Lore 0.1 revision 2 text. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/unsupported.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Noon already."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Is that the crier?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "It is."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Any notice from the crier about the weather, the ferry or the harbour?"
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/harbour",
+        "town/town-crier",
+        "town/top-notice"
+      ],
+      "prompt_top": []
+    },
+    "texts": {
+      "after_character": "The harbour is the heart of Brindlemouth.\nThe town crier reads notices at noon on the market steps.\nNotices are nailed to the door of the harbour office.",
+      "prompt_top": ""
+    },
+    "decisions": [
+      {
+        "entry": "town/weather-luck",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "unsupported_condition"
+      },
+      {
+        "entry": "town/ferry-rota",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "unsupported_condition"
+      },
+      {
+        "entry": "town/harbour-gossip",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "unsupported_condition"
+      },
+      {
+        "entry": "town/town-crier",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "crier"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/top-notice",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "notice"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/harbour",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "harbour"
+        ],
+        "pass": 0
+      }
+    ],
+    "rolls": [
+      {
+        "address": [
+          "prob",
+          "town",
+          "weather-luck",
+          "0"
+        ],
+        "u": null
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [
+      {
+        "code": "lore.unsupported",
+        "level": "warning",
+        "ref": "town/weather-luck",
+        "feature": "probability"
+      },
+      {
+        "code": "lore.unsupported",
+        "level": "warning",
+        "ref": "town/ferry-rota",
+        "feature": "group"
+      },
+      {
+        "code": "lore.unsupported",
+        "level": "warning",
+        "ref": "town/harbour-gossip",
+        "feature": "tag"
+      },
+      {
+        "code": "lore.unbound_anchor",
+        "level": "warning",
+        "slot": "prompt_top",
+        "fallback": "after_character"
+      }
+    ]
+  }
+}

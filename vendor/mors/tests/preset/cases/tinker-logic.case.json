@@ -1,0 +1,75 @@
+{
+  "format": "mors.preset.case",
+  "version": "0.1",
+  "id": "tinker-logic-01",
+  "description": "MORS Logic inside assembly (§7.1, §7.7, §7.8, §8.1), expectations derived by hand from the spec text. #each over a map value list in keys order; one block mixes standalone lines (#each, /each, a block #set and its /set, a comment, an inline #set) with ~ trimming (a ~ on a standalone comment line eats the previous line break; a ~ stops at a neighbouring tag); #raw keeps tags literal and a line of #raw tags is not standalone; an early block placed late in the document takes draw 0 and a late block placed first takes the last draw; a normal block exceeds the 10,000-iteration loop limit after one draw, so its chat and turn writes are rolled back (a later block reads the earlier turn value and the declared chat default) while its draw stays consumed and the late block's draw index does not move. Seed 2026; the u values were computed with a standalone SplitMix64 script.",
+  "preset": { "path": "../presets/tinker-logic.json" },
+  "engine": { "state_level": "S2", "allow_overrides": true },
+  "options": {},
+  "global": {},
+  "card": {
+    "name": "Ines",
+    "description": "Ines drives a tinker's cart between villages.",
+    "personality": "Chatty.",
+    "scenario": "A crossroads at noon.",
+    "tags": ["road"],
+    "system_prompt": "",
+    "post_history_instructions": "",
+    "examples": []
+  },
+  "persona": { "name": "Bram", "description": "A farmhand with a broken kettle.", "pronouns": null },
+  "group": null,
+  "lore": { "anchors": { "before_character": [], "after_character": [] }, "named": {}, "at_depth": [], "joiner": "\n" },
+  "channels": {},
+  "author_note": "",
+  "memory": "",
+  "history": [
+    { "id": "m0", "role": "assistant", "kind": "greeting", "content": "The tinker's cart creaks to a stop." },
+    { "id": "m1", "role": "user", "content": "What do you have?" }
+  ],
+  "model": { "id": "example-model", "context": 32000, "prefill": true, "system_role": true, "reasoning": false },
+  "gen": { "type": "normal", "group": false, "speaker": "Ines", "target": null },
+  "seed": "2026",
+  "clock": { "instant": "2026-12-22T12:00:00Z", "zone": "UTC" },
+  "reply": { "text": "Ines counts the rope twice.", "includes_prefill": false, "status": "completed", "reasoning": null },
+  "expect": {
+    "messages": [
+      { "role": "system", "content": "Weather: squall; flag unset; tag [ok]." },
+      { "role": "system", "content": "Ledger:\n- 3\n- 1\n- 2\nKeys: Apple=3, lamp=1, rope=2Total: 3 items\nNote: noted 3" },
+      { "role": "system", "content": "Literal: {{ chat.flag }} {{#if}}.\n\nEnd." },
+      { "role": "system", "content": "Die: 18." },
+      { "role": "system", "content": "Roll: 9." },
+      { "role": "assistant", "content": "The tinker's cart creaks to a stop." },
+      { "role": "user", "content": "What do you have?" },
+      { "role": "system", "content": "Rounds 1, note noted 3." }
+    ],
+    "blocks": [
+      { "id": "late_roll", "ran": true, "reason": null },
+      { "id": "lore_before", "ran": true, "reason": "source_empty" },
+      { "id": "ledger", "ran": true, "reason": null },
+      { "id": "raw_note", "ran": true, "reason": null },
+      { "id": "early_roll", "ran": true, "reason": null },
+      { "id": "dice", "ran": true, "reason": null },
+      { "id": "limit_hit", "ran": true, "reason": "limit" },
+      { "id": "lore_after", "ran": true, "reason": "source_empty" },
+      { "id": "history", "ran": true, "reason": null },
+      { "id": "tail", "ran": true, "reason": null }
+    ],
+    "draws": [
+      { "index": 0, "fn": "randint", "block": "early_roll", "u": 0.8578542230112182, "result": 18 },
+      { "index": 1, "fn": "roll", "block": "dice", "u": 0.4716273839414571 },
+      { "index": 2, "fn": "roll", "block": "dice", "u": 0.667344955216218 },
+      { "index": 3, "fn": "random", "block": "limit_hit", "u": 0.38477441920770517, "result": "oak" },
+      { "index": 4, "fn": "weighted", "block": "late_roll", "u": 0.7916047643007892, "result": "squall" }
+    ],
+    "staged": { "chat": { "rounds": 1 }, "picks": {} },
+    "diagnostics": [
+      { "code": "logic.limit", "level": "error", "id": "limit_hit", "data": { "limit": "loops" } }
+    ],
+    "state_after": {
+      "chat": { "rounds": 1, "flag": "unset", "inventory": { "Apple": 3, "lamp": 1, "rope": 2 } },
+      "picks": {}
+    },
+    "stored": "Ines counts the rope twice."
+  }
+}

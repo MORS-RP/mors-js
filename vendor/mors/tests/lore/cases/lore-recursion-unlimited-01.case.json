@@ -1,0 +1,141 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-recursion-unlimited-01",
+  "description": "Step 7 with max_recursion \"unlimited\": a text chain lighthouse -> keeper -> logbook -> storm -> wreck -> salvage needs five recursion passes (more than the default 3). `quiet-note` matches the chat but has can_trigger false, so its mention of `smuggler` must not wake `smuggler`. `pilot` has triggerable_by_lore false and its key `keeper` occurs first in the content of `lighthouse` (not in the chat). Each chain key appears first in the content of the entry before it (and otherwise only in its own entry's content or in entries that cannot trigger); `lighthouse` is the key of two entries, both matched by the chat. `lore` is listed in `sources`. Expectations derived by hand from the Lore 0.1 text and checked against revision 2. Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/recursion-unlimited.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "You can see the light from here."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Who runs it?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Ask anyone at the harbour."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Tell me about the lighthouse."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/keeper",
+        "town/lighthouse",
+        "town/logbook",
+        "town/quiet-note",
+        "town/salvage",
+        "town/storm",
+        "town/wreck"
+      ]
+    },
+    "texts": {
+      "after_character": "The keeper writes everything in the logbook, even the weather.\nThe lighthouse has had the same keeper for forty years.\nThe logbook mentions a storm that nobody else remembers.\nA smuggler once hid in the lighthouse for a week.\nSalvage is sold at auction on the first market day of spring.\nThat storm left a wreck on the northern rocks.\nDivers still bring up salvage from the wreck."
+    },
+    "decisions": [
+      {
+        "entry": "town/lighthouse",
+        "result": "delivered",
+        "via": "key",
+        "pass": 0,
+        "matched_keys": [
+          "lighthouse"
+        ]
+      },
+      {
+        "entry": "town/quiet-note",
+        "result": "delivered",
+        "via": "key",
+        "pass": 0,
+        "matched_keys": [
+          "lighthouse"
+        ]
+      },
+      {
+        "entry": "town/keeper",
+        "result": "delivered",
+        "via": "recursion",
+        "pass": 1,
+        "woken_by": [
+          "town/lighthouse"
+        ]
+      },
+      {
+        "entry": "town/logbook",
+        "result": "delivered",
+        "via": "recursion",
+        "pass": 2,
+        "woken_by": [
+          "town/keeper"
+        ]
+      },
+      {
+        "entry": "town/storm",
+        "result": "delivered",
+        "via": "recursion",
+        "pass": 3,
+        "woken_by": [
+          "town/logbook"
+        ]
+      },
+      {
+        "entry": "town/wreck",
+        "result": "delivered",
+        "via": "recursion",
+        "pass": 4,
+        "woken_by": [
+          "town/storm"
+        ]
+      },
+      {
+        "entry": "town/salvage",
+        "result": "delivered",
+        "via": "recursion",
+        "pass": 5,
+        "woken_by": [
+          "town/wreck"
+        ]
+      },
+      {
+        "entry": "town/smuggler",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "no_key_match"
+      },
+      {
+        "entry": "town/pilot",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "exclude_recursion"
+      }
+    ],
+    "passes": 7,
+    "diagnostics": []
+  }
+}

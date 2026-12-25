@@ -1,0 +1,118 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-static-regex-01",
+  "description": "§3.1 `regex_pattern` with §6.2: `old-mill` uses lookbehind, `broken-lamp` does not compile (unbalanced parenthesis), `gull-echo` uses a backreference; each of these is the entry's only trigger. A pattern outside the rules makes its entry invalid, never activated: the decision is an eligibility stop with reason `invalid`, and `regex_errors` lists the failing pattern as written. The text of the buffer would match each pattern under a permissive regex engine. `ferry-times` is an allowed pattern with flag `i` and is the control. Expectations derived by hand from the Lore 0.1 revision 2 text. `passes` is listed under revision 3 (§6 step 7). Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/static-regex.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Busy morning."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "What is all that noise?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Gulls, mostly."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "I can see the old mill, a lamp(post, a gull gull pair and the Ferries timetable."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/ferry-times"
+      ]
+    },
+    "texts": {
+      "after_character": "Ferries leave on the hour from the south pier."
+    },
+    "decisions": [
+      {
+        "entry": "town/old-mill",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "invalid",
+        "regex_errors": [
+          "(?<=old )mill"
+        ]
+      },
+      {
+        "entry": "town/broken-lamp",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "invalid",
+        "regex_errors": [
+          "lamp("
+        ]
+      },
+      {
+        "entry": "town/gull-echo",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "invalid",
+        "regex_errors": [
+          "(gull)\\s\\1"
+        ]
+      },
+      {
+        "entry": "town/ferry-times",
+        "result": "delivered",
+        "via": "regex",
+        "pass": 0,
+        "requires": [
+          "via.regex"
+        ],
+        "matched_keys": [
+          "ferr(y|ies)"
+        ]
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/old-mill",
+        "check": "regex_pattern"
+      },
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/broken-lamp",
+        "check": "regex_pattern"
+      },
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/gull-echo",
+        "check": "regex_pattern"
+      }
+    ]
+  }
+}

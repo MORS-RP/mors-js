@@ -1,0 +1,116 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-group-multi-01",
+  "description": "Step 6 with an entry in two groups: `captain` is in `harbour-watch` and `night-watch`; `cadet` only in `harbour-watch`; `sentry` only in `night-watch`; all `select: order`, so no roll is drawn. Groups are resolved in name order (code points) within each scope; the book has no namespace, so both are local groups of binding `town` and `harbour-watch` comes first. An entry that wins a group leaves the groups not yet resolved: `captain` wins `harbour-watch` (order 50 over 10) and leaves `night-watch`, where `sentry` is the only member left and wins. Nothing is drawn at either group's `lgroup` address. Expectations derived by hand from the Lore 0.1 revision 2 text. `passes` is listed under revision 3 (§6 step 7). Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/group-multi.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The bells have rung eleven."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Who is out there?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Ask the rota."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Who is on watch tonight?"
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/sentry",
+        "town/captain"
+      ],
+      "before_character": []
+    },
+    "texts": {
+      "after_character": "The sentry at the boom chain is relieved at midnight.\nThe captain answers to the harbourmaster and to nobody else.",
+      "before_character": ""
+    },
+    "decisions": [
+      {
+        "entry": "town/captain",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "watch"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/cadet",
+        "result": "stopped",
+        "stage": "selection",
+        "reason": "group_lost",
+        "via": "key",
+        "group": {
+          "name": "harbour-watch",
+          "winner": "town/captain"
+        },
+        "matched_keys": [
+          "watch"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/sentry",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "watch"
+        ],
+        "pass": 0
+      }
+    ],
+    "rolls": [
+      {
+        "address": [
+          "lgroup",
+          "town",
+          "harbour-watch",
+          "0"
+        ],
+        "u": null
+      },
+      {
+        "address": [
+          "lgroup",
+          "town",
+          "night-watch",
+          "0"
+        ],
+        "u": null
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

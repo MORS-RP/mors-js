@@ -1,0 +1,104 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-retrieval-01",
+  "description": "§6.3 retrieval evidence as input. Evidence lists three entries of the archive: `wreck-of-the-heron` (retrieval true, no triggers), `old-charter` (retrieval true, but its window needs 10 messages; the count is 4) and `toll-rates` (retrieval absent, its key not in the chat). `lost-bell` accepts evidence but is not listed. Evidence candidates then go through steps 4-9 like any other. Evidence that names an entry without `retrieval: true` is ignored, with no diagnostic (§6.3). Expectations derived by hand from the Lore 0.1 text and checked against revision 2. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "archive",
+      "kind": "global",
+      "rank": 3,
+      "book": {
+        "path": "../books/retrieval.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The archive is in the old customs house."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Is it open to anyone?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "To anyone who asks politely."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "I want to read about the ships that never came home."
+    }
+  ],
+  "greeting": 0,
+  "message_count": 4,
+  "evidence": [
+    {
+      "binding": "archive",
+      "entry": "wreck-of-the-heron",
+      "score": 0.91
+    },
+    {
+      "binding": "archive",
+      "entry": "old-charter",
+      "score": 0.74
+    },
+    {
+      "binding": "archive",
+      "entry": "toll-rates",
+      "score": 0.66
+    }
+  ],
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "archive/wreck-of-the-heron"
+      ]
+    },
+    "texts": {
+      "after_character": "The Heron went down off the north rocks with a cargo of slate."
+    },
+    "decisions": [
+      {
+        "entry": "archive/wreck-of-the-heron",
+        "result": "delivered",
+        "via": "semantic",
+        "requires": [
+          "via.semantic"
+        ]
+      },
+      {
+        "entry": "archive/old-charter",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "window"
+      },
+      {
+        "entry": "archive/toll-rates",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "no_key_match"
+      },
+      {
+        "entry": "archive/lost-bell",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "no_key_match"
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

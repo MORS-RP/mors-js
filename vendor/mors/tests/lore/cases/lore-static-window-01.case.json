@@ -1,0 +1,82 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-static-window-01",
+  "description": "§3.1 `window_range`: `night-market` has min_messages 5 > max_messages 2 (the schema cannot express the relation); its key is in the buffer. `day-market` is the control. The invalid entry is skipped and reported (`lore.invalid`, level error, eligibility stop with reason `invalid`), and the rest of the book is used. Expectations derived by hand from the Lore 0.1 revision 2 text. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/static-window.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Market day."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Which one?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Both, if you stay late."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Show me the market where the boats unload."
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/day-market"
+      ]
+    },
+    "texts": {
+      "after_character": "The day market opens when the fishing boats come in."
+    },
+    "decisions": [
+      {
+        "entry": "town/night-market",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "invalid"
+      },
+      {
+        "entry": "town/day-market",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "boats"
+        ],
+        "pass": 0
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/night-market",
+        "check": "window_range"
+      }
+    ]
+  }
+}

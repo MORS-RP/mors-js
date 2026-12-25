@@ -1,0 +1,85 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-greetings-01",
+  "description": "Step 4 greetings filter with selected greeting 1 (m0 is that alternate greeting). Entries list [1], [0, 2], [1, 2], and a `triggered` entry whose key is present lists [0]. Greeting 0 is the card's first message; 1 and up are its alternate greetings in order (step 4). Expectations derived by hand from the Lore 0.1 text and checked against revision 2. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/greetings.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The storm drove you into the harbour half-drowned. Sit, drink, and stop shaking."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "I have never seen waves like that."
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "The gulls have. They went inland an hour before you came."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Smart gulls."
+    }
+  ],
+  "greeting": 1,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/any-rough-arrival",
+        "town/storm-arrival"
+      ],
+      "before_character": []
+    },
+    "texts": {
+      "after_character": "Arrivals in rough weather are offered dry socks.\nYou arrived in the storm; the harbour still talks about it.",
+      "before_character": ""
+    },
+    "decisions": [
+      {
+        "entry": "town/storm-arrival",
+        "result": "delivered",
+        "via": "constant"
+      },
+      {
+        "entry": "town/calm-arrival",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "greeting"
+      },
+      {
+        "entry": "town/any-rough-arrival",
+        "result": "delivered",
+        "via": "constant"
+      },
+      {
+        "entry": "town/calm-gulls",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "greeting"
+      }
+    ],
+    "passes": 1,
+    "diagnostics": []
+  }
+}

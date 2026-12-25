@@ -1,0 +1,110 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-static-parent-cycle-01",
+  "description": "§3.1 `parent_cycle`: `north-pier` and `south-pier` name each other as parent (a 2-cycle), both keyed on words in the buffer; `east-pier` has a valid parent (`piers`, an entry without activation) and is the control. A broken parent invalidates nothing: a cycle is a `lore.lint` warning with check `parent_cycle`, reported for every entry on the cycle, and the engine ignores those entries' `parent`, so both stay valid and activate. The three keyed entries have the default order in one book, so they are placed by id. Expectations derived by hand from the Lore 0.1 revision 2 text. Original material (CC0).",
+  "policy": "portable",
+  "profile": "keyword",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/static-parent-cycle.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Three piers."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Which is mine?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Depends on your boat."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "North, south or east?"
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/east-pier",
+        "town/north-pier",
+        "town/south-pier"
+      ]
+    },
+    "texts": {
+      "after_character": "The east pier is closed for repairs.\nThe north pier takes the fishing fleet.\nThe south pier takes the ferry."
+    },
+    "decisions": [
+      {
+        "entry": "town/north-pier",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "north"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/south-pier",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "south"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/east-pier",
+        "result": "delivered",
+        "via": "key",
+        "matched_keys": [
+          "east"
+        ],
+        "pass": 0
+      },
+      {
+        "entry": "town/piers",
+        "result": "stopped",
+        "stage": "match",
+        "reason": "no_key_match",
+        "matched_keys": [],
+        "pass": 0
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [
+      {
+        "code": "lore.lint",
+        "level": "warning",
+        "ref": "town/north-pier",
+        "check": "parent_cycle"
+      },
+      {
+        "code": "lore.lint",
+        "level": "warning",
+        "ref": "town/south-pier",
+        "check": "parent_cycle"
+      }
+    ]
+  }
+}

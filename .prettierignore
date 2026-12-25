@@ -1,0 +1,4 @@
+vendor
+dist
+src/validators.js
+package-lock.json

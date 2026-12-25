@@ -1,0 +1,94 @@
+{
+  "format": "mors.lore.case",
+  "version": "0.1",
+  "id": "lore-static-zero-weights-01",
+  "description": "§3.1 `zero_weights`: both members of the group `crew` (default `select: weight`, both enabled) declare weight 0 and both are candidates; `cook` is the control. The book has no namespace, so the static check applies: every member of the group is invalid, with one `lore.invalid` (level error) each and an eligibility stop with reason `invalid`. Expectations derived by hand from the Lore 0.1 revision 2 text. `passes` is listed under revision 3 (§6 step 7). Original material (CC0).",
+  "policy": "portable",
+  "profile": "extended",
+  "books": [
+    {
+      "binding": "town",
+      "kind": "character",
+      "rank": 2,
+      "book": {
+        "path": "../books/static-zero-weights.json"
+      }
+    }
+  ],
+  "chat": [
+    {
+      "id": "m0",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "All hands."
+    },
+    {
+      "id": "m1",
+      "name": "Tobin",
+      "role": "user",
+      "text": "Who is aboard?"
+    },
+    {
+      "id": "m2",
+      "name": "Maren",
+      "role": "assistant",
+      "text": "Count them."
+    },
+    {
+      "id": "m3",
+      "name": "Tobin",
+      "role": "user",
+      "text": "The whole crew and the cook?"
+    }
+  ],
+  "greeting": 0,
+  "seed": "42",
+  "expect": {
+    "by_slot": {
+      "after_character": [
+        "town/cook"
+      ]
+    },
+    "texts": {
+      "after_character": "The cook keeps a cat for the rats."
+    },
+    "decisions": [
+      {
+        "entry": "town/bosun",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "invalid"
+      },
+      {
+        "entry": "town/deckhand",
+        "result": "stopped",
+        "stage": "eligibility",
+        "reason": "invalid"
+      },
+      {
+        "entry": "town/cook",
+        "result": "delivered",
+        "via": "key",
+        "pass": 0,
+        "matched_keys": [
+          "cook"
+        ]
+      }
+    ],
+    "passes": 1,
+    "diagnostics": [
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/bosun",
+        "check": "zero_weights"
+      },
+      {
+        "code": "lore.invalid",
+        "level": "error",
+        "ref": "town/deckhand",
+        "check": "zero_weights"
+      }
+    ]
+  }
+}
