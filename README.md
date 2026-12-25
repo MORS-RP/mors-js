@@ -1,5 +1,9 @@
 # @mors-rp/engine
 
+[![@mors-rp/engine on npm](https://img.shields.io/npm/v/@mors-rp/engine?logo=npm&logoColor=white&color=cb3837)](https://www.npmjs.com/package/@mors-rp/engine)
+[![Monthly npm downloads](https://img.shields.io/npm/dm/@mors-rp/engine?color=007ec6)](https://www.npmjs.com/package/@mors-rp/engine)
+[![CI on main](https://img.shields.io/github/actions/workflow/status/MORS-RP/mors-js/conformance.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/MORS-RP/mors-js/actions/workflows/conformance.yml)
+
 An embeddable TypeScript / ESM engine for MORS Lore 0.1, Preset 0.1 and Trace 0.3. The host supplies the active chat path, model access and storage. The engine builds canonical messages, evaluates model output, and returns the data the host needs to keep. Its one runtime dependency is [@mors-rp/logic](https://github.com/MORS-RP/mors-logic-rs/tree/main/logic), the Rust interpreter compiled to WebAssembly.
 
 ## Install
