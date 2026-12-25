@@ -17,11 +17,6 @@ try {
   const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'))
   const logic = lock.packages['node_modules/@mors-rp/logic']
   const engine = npm('.', 'pack', '--silent', '--pack-destination', destination)
-  const archives = [join(destination, engine)]
-  // The pre-release checkout still bootstraps from its lockfile. Release CI
-  // requires a registry lock and exercises a consumer installing only Engine.
-  const local = logic.resolved.startsWith('file:')
-  if (local) archives.unshift(resolve(logic.resolved.slice(5)))
   writeFileSync(
     join(test, 'package.json'),
     JSON.stringify({ name: 'mors-consumer', type: 'module', private: true }),
@@ -29,16 +24,20 @@ try {
   npm(
     test,
     'install',
-    ...(local ? ['--offline'] : ['--registry=https://registry.npmjs.org/']),
+    '--registry=https://registry.npmjs.org/',
     '--ignore-scripts',
     '--no-fund',
     '--no-audit',
-    ...archives,
+    join(destination, engine),
   )
   const installed = JSON.parse(readFileSync(join(test, 'package-lock.json'), 'utf8')).packages[
     'node_modules/@mors-rp/logic'
   ]
-  if (installed.version !== logic.version || installed.integrity !== logic.integrity)
+  if (
+    installed.version !== logic.version ||
+    installed.resolved !== logic.resolved ||
+    installed.integrity !== logic.integrity
+  )
     throw Error('Installed Logic differs from the tested lockfile')
   const example = readFileSync('README.md', 'utf8').split('```js\n')[1].split('```')[0]
   writeFileSync(join(test, 'example.mjs'), example)
@@ -99,7 +98,7 @@ try {
     cwd: test,
     stdio: 'inherit',
   })
-  console.log('Isolated install, WASM, regex worker and state passed', archives)
+  console.log('Isolated install, WASM, regex worker and state passed', engine)
 } finally {
   rmSync(test, { recursive: true, force: true })
 }

@@ -17,7 +17,7 @@
     "THIRD_PARTY.txt"
   ],
   "dependencies": {
-    "@mors-rp/logic": "0.1.0"
+    "@mors-rp/logic": "0.2.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
@@ -32,8 +32,7 @@
     "build": "node scripts/validators.mjs && tsc",
     "test": "node test/cases.mjs && node test/integration.test.mjs",
     "browser": "node test/browser.mjs",
-    "test:packages": "node test/packages.mjs",
-    "use-registry": "node scripts/use-registry.mjs"
+    "test:packages": "node test/packages.mjs"
   },
   "repository": {
     "type": "git",

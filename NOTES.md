@@ -2,9 +2,9 @@
 
 ## Scope and reproducibility
 
-The release rehearsal used [MORS ea67eb491f90d0124e325f029590027ee48808f5](https://github.com/MORS-RP/mors/tree/ea67eb491f90d0124e325f029590027ee48808f5), retrieved on 2026-12-25. [MORS_COMMIT](vendor/MORS_COMMIT) and [SHA256SUMS](vendor/SHA256SUMS) identify the 312 files in the active checkout. The Rust and JS reference tables at the release pin compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
+This release uses [MORS ea67eb491f90d0124e325f029590027ee48808f5](https://github.com/MORS-RP/mors/tree/ea67eb491f90d0124e325f029590027ee48808f5), retrieved on 2026-12-25. [MORS_COMMIT](vendor/MORS_COMMIT) and [SHA256SUMS](vendor/SHA256SUMS) identify the 312 files in the active checkout. The Rust and JS reference tables at the release pin compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
 
-The [Rust package](https://github.com/MORS-RP/mors-logic-rs) and Engine have independent staging workflows. The initial development lock uses Logic 0.1.0 and the previous 721-row table. Results below are from an isolated run with a locally packed Logic 0.2.0 and the revision 2 fixtures. Logic 0.2.0 makes singleton read counts optional. `npm run use-registry` moves the active checkout to the approved version, checks the registry SHA-512 through npm and removes the old bootstrap files. The release workflow requires the registry lock, reruns the tests and stages Engine only for manual approval. Registry installation and npm provenance are separate release-time checks.
+Engine depends on [Logic 0.2.0](https://www.npmjs.com/package/@mors-rp/logic/v/0.2.0) from npm. This release of Logic makes singleton read counts optional. The lockfile records the registry tarball and its SHA-512 integrity hash. A fresh consumer installs the packed Engine with Logic resolved from npm and checks both the version and the hash against the lockfile. The [Rust package](https://github.com/MORS-RP/mors-logic-rs) and Engine have independent staging workflows. Each stages the tested archive with provenance for maintainer approval.
 
 ## Results
 
@@ -19,7 +19,7 @@ The [Rust package](https://github.com/MORS-RP/mors-logic-rs) and Engine have ind
 | Trace 0.3 | 269 checked | 188 Preset projections including refusals and 81 integrated Lore assemblies |
 | Additional integration tests | 12/12 | State levels, edits, branches, display, adapters, deadlines, rollback, attribution and private traces |
 | Browser | Passed | Chromium 156.0.8078.4, HTTP modules, WASM, module worker, capture, Web Crypto and both traces |
-| Installed packages | Passed | Offline installation in a fresh directory, strict TypeScript consumer, actual README example and a fixture turn |
+| Installed packages | Passed | Engine archive and registry Logic in a fresh directory, strict TypeScript consumer, actual README example and a fixture turn |
 | Other Logic runtimes | Passed | Repeated evaluations of a custom host in Node, Bun and Deno |
 
 The conformance denominator follows the listed fields and policies in [tests/FORMAT.md](vendor/mors/tests/FORMAT.md). There were zero malformed cases. Each Lore case is also assembled with a small bridge preset to exercise references between the modules. That additional projection has its own layout and cost settings. Only the standalone activation is compared to the case's Lore expectations.
@@ -34,10 +34,10 @@ Measured after the release WASM build and TypeScript compilation. Bytes exclude 
 
 | Component | Raw bytes | gzip bytes |
 | --- | ---: | ---: |
-| Logic WASM | 1,834,919 | 514,592 |
+| Logic WASM | 1,835,083 | 514,603 |
 | Logic ESM wrapper and generated glue | 16,260 | 3,673 |
 | Engine ESM, worker, generated validators and Unicode folding table | 431,266 | 66,247 |
-| Combined | 2,282,445 | 584,512 |
+| Combined | 2,282,609 | 584,523 |
 
 The validators are compiled from the pinned schemas with Ajv standalone during the build. The generated module bundles its helpers and Unicode 16.0 common and full case folding data. The published file list excludes the test corpus, compiler, browser harness and development dependencies.
 
