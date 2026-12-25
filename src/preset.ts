@@ -342,7 +342,7 @@ export function recordReads(
   text?: string,
   offset = 0,
 ) {
-  for (const { count, pos, ...read } of result.reads) {
+  for (const { count = 1, pos, ...read } of result.reads) {
     reads.push({
       ...meta,
       ...read,

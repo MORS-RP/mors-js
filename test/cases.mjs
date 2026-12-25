@@ -18,6 +18,7 @@ function record(w, g, mode) {
   return Object.entries(w).every(([k, v]) => {
     if (['reading', 'requires'].includes(k)) return true
     if (k === 'pos') return record(v, g.pos)
+    if (k === 'count' && mode === 'read') return v === (g.count ?? 1)
     if (k === 'data') {
       const keys =
         mode === 'logic'
@@ -89,7 +90,11 @@ function compare(g, w, mode) {
       ['draws', 'writes', 'picks', 'reads', 'removed', 'captures'].includes(k) &&
       Array.isArray(v)
     ) {
-      if (g[k]?.length !== v.length || v.some((r, i) => !record(r, g[k][i]))) equal(k, g[k], v)
+      if (
+        g[k]?.length !== v.length ||
+        v.some((r, i) => !record(r, g[k][i], k === 'reads' ? 'read' : undefined))
+      )
+        equal(k, g[k], v)
     } else if (['blocks', 'decisions'].includes(k)) {
       const index = {},
         key = k === 'blocks' ? 'id' : 'entry'
@@ -159,8 +164,9 @@ function checkSeed(seed) {
 const table = read(root + 'logic/logic-cases.json')
 function expand(v) {
   if (v && typeof v === 'object') {
-    if ('$range' in v) return Array.from({ length: v.$range }, (_, i) => i)
-    if ('$repeat' in v) return v.$repeat[0].repeat(v.$repeat[1])
+    if (Object.keys(v).length === 1 && '$range' in v)
+      return Array.from({ length: v.$range }, (_, i) => i)
+    if (Object.keys(v).length === 1 && '$repeat' in v) return v.$repeat[0].repeat(v.$repeat[1])
     if (Array.isArray(v)) return v.map(expand)
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expand(x)]))
   }

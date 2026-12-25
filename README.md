@@ -4,13 +4,13 @@ An embeddable TypeScript / ESM engine for MORS Lore 0.1, Preset 0.1 and Trace 0.
 
 ## Install
 
-For this 0.1.0 build, install **both** tarballs together in the consuming app. To create them from a clone, follow the source build below. From a directory containing the two files, run
+After the 0.1.0 release, install the engine in your app with
 
 ```sh
-npm install ./mors-rp-logic-0.1.0.tgz ./mors-rp-engine-0.1.0.tgz
+npm install @mors-rp/engine@0.1.0
 ```
 
-These are local artifacts. Neither package needs a registry account to use them. The packages export ESM and TypeScript declarations. Use a modern JS runtime with WebAssembly, module workers, Web Crypto, Intl and structuredClone. In the browser, serve the compiled modules with their relative paths intact, map `@mors-rp/logic` to its index module, and serve the WASM asset as `application/wasm`. With a bundler, ensure the WASM asset and `regex-worker.js` plus its imports are copied and the site's CSP permits them. `init(urlOrBytes)` can override the default binary location.
+npm will install `@mors-rp/logic@0.2.0` automatically. Before registry approval, use the [source build](#reproduce-from-source) for local evaluation. The packages export ESM and TypeScript declarations. Use a modern JS runtime with WebAssembly, module workers, Web Crypto, Intl and structuredClone. In the browser, serve the compiled modules with their relative paths intact, map `@mors-rp/logic` to its index module, and serve the WASM asset as `application/wasm`. With a bundler, ensure the WASM asset and `regex-worker.js` plus its imports are copied and the site's CSP permits them. `init(urlOrBytes)` can override the default binary location.
 
 ## A chat turn
 
@@ -71,7 +71,7 @@ Tracing is off by default. Use `trace: true` for length redaction, or `trace: { 
 
 ## Reproduce from source
 
-Use Node 24 and npm. The development lockfile pins a [verified Logic tarball](vendor/logic/README.md) built from the Rust repository. A clean checkout needs only this repository and the public npm development dependencies.
+Use Node 24 and npm. The lockfile records the exact Logic release and its integrity. Until the first registry migration, the existing development checkout uses a local bootstrap build. Release tags reject a checkout with that dependency.
 
 ```sh
 gh repo clone MORS-RP/mors-js
@@ -84,10 +84,17 @@ npx playwright install chromium
 npm run browser
 ```
 
-The packaging test writes both tarballs under `artifacts` in the repository root, installs them offline and runs a turn in an isolated app. Set `CHROMIUM_PATH` to use an existing browser. See [NOTES](NOTES.md) for measurements and interpretation choices and the [Logic repository](https://github.com/MORS-RP/mors-logic-rs) for native builds and tests.
+The packaging test packs Engine under `artifacts` and runs the TypeScript consumer and the chat example in an isolated app. A registry checkout installs only the engine archive, resolving Logic from npm. Set `CHROMIUM_PATH` to use an existing browser. See [NOTES](NOTES.md) for measurements and interpretation choices and the [Logic repository](https://github.com/MORS-RP/mors-logic-rs) for native builds and tests.
 
 ## Conformance
 
-Pinned upstream [MORS f6e1c43401cc07295e6310c8712f84d085465817](https://github.com/MORS-RP/mors/tree/f6e1c43401cc07295e6310c8712f84d085465817). The test run passed 721/721 Logic rows in both Rust and WASM, 16/16 Lore roll vectors, 81/81 portable Lore cases, and 105/105 Preset cases. Ten informative native snapshots were skipped. The case runner checked 269 generated traces against the schema and local producer checks for §7. The separate integration suite and Chromium smoke test also passed.
+The first npm release targets [MORS ea67eb491f90d0124e325f029590027ee48808f5](https://github.com/MORS-RP/mors/tree/ea67eb491f90d0124e325f029590027ee48808f5). The full rehearsal with Logic 0.2.0 passed 775/775 Logic rows in both Rust and WASM, 16/16 Lore roll vectors, 81/81 portable Lore cases, 105/105 Preset cases and 12 integration tests. Ten informative native snapshots were skipped. The case runner checked 269 generated traces against the schema and local producer checks for §7. Chromium exercised WASM, module workers and HMAC. The [active pin](vendor/MORS_COMMIT) identifies the inputs used by each checkout. The earlier bootstrap build runs 721 Logic cases.
+
+## First release
+
+1. Wait for maintainer approval of `@mors-rp/logic@0.2.0` and public access to the MORS source repository.
+2. On a clean checkout run `npm run use-registry`. This one-time migration verifies npm metadata and the installed dependency in a temporary directory, regenerates the lock, updates the standard to the tested revision and removes the bootstrap archive. A missing registry package stops the migration before file changes.
+3. Run the entire source build above, review and commit the migration, and check CI on the resulting commit. The release requires a public repository and a GitHub Actions secret `NPM_TOKEN` with granular “Read and write (stage only)” access and no 2FA bypass.
+4. The [npm workflow](.github/workflows/npm.yml) accepts `engine-v0.1.0` when it matches the package version. It skips existing versions, runs the same conformance jobs, then stages the tested archive with provenance for maintainer approval on npmjs.com with 2FA.
 
 Code under Apache-2.0. Specifications by the MORS contributors, [MORS — Measurable Open Roleplay Standard](https://mors-rp.org), CC BY 4.0. Schemas, tests and example data are CC0. See the [upstream licensing terms](vendor/mors/LICENSE.md) and [bundled components](THIRD_PARTY.txt).

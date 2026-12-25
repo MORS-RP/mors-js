@@ -2,16 +2,16 @@
 
 ## Scope and reproducibility
 
-The source of truth is [MORS-RP/mors at f6e1c43401cc07295e6310c8712f84d085465817](https://github.com/MORS-RP/mors/tree/f6e1c43401cc07295e6310c8712f84d085465817), the main revision retrieved on 2026-12-25. The 312 pinned files are covered by [SHA256SUMS](vendor/SHA256SUMS). The Rust table and the vendored Logic table compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
+The release rehearsal used [MORS ea67eb491f90d0124e325f029590027ee48808f5](https://github.com/MORS-RP/mors/tree/ea67eb491f90d0124e325f029590027ee48808f5), retrieved on 2026-12-25. [MORS_COMMIT](vendor/MORS_COMMIT) and [SHA256SUMS](vendor/SHA256SUMS) identify the 312 files in the active checkout. The Rust and JS reference tables at the release pin compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
 
-The engine and [Rust Logic](https://github.com/MORS-RP/mors-logic-rs) have independent repositories and workflows. The source lockfile resolves the exact npm dependency `@mors-rp/logic@0.1.0` to the [pinned tarball](vendor/logic/README.md). This keeps the JS checkout self-contained while Logic is private. The package manifest retains the version dependency for consumers. CI checks the archive's SHA-256, and npm checks its SHA-512 on installation. The workflow does not publish to any registry.
+The [Rust package](https://github.com/MORS-RP/mors-logic-rs) and Engine have independent staging workflows. The initial development lock uses Logic 0.1.0 and the previous 721-row table. Results below are from an isolated run with a locally packed Logic 0.2.0 and the revision 2 fixtures. Logic 0.2.0 makes singleton read counts optional. `npm run use-registry` moves the active checkout to the approved version, checks the registry SHA-512 through npm and removes the old bootstrap files. The release workflow requires the registry lock, reruns the tests and stages Engine only for manual approval. Registry installation and npm provenance are separate release-time checks.
 
 ## Results
 
 | Check | Local result | What ran |
 | --- | ---: | --- |
-| Native Logic | 721/721 | 685 templates, 30 expressions, 6 RNG rows |
-| WASM Logic | 721/721 | Same data through the public JS binding |
+| Native Logic | 775/775 | 738 templates, 31 expressions, 6 RNG rows |
+| WASM Logic | 775/775 | Same data through the public JS binding |
 | Lore addressed rolls | 16/16 | Hash, SplitMix64, uniform value and weighted choice where listed |
 | Lore portable | 81/81 | Keyword and Extended cases |
 | Lore native snapshots | 10 skipped | Informative policies for other engines, excluded per tests/FORMAT.md |
@@ -34,17 +34,17 @@ Measured after the release WASM build and TypeScript compilation. Bytes exclude 
 
 | Component | Raw bytes | gzip bytes |
 | --- | ---: | ---: |
-| Logic WASM | 1,813,547 | 511,490 |
+| Logic WASM | 1,834,919 | 514,592 |
 | Logic ESM wrapper and generated glue | 16,260 | 3,673 |
-| Engine ESM, worker, generated validators and Unicode folding table | 431,262 | 66,246 |
-| Combined | 2,261,069 | 581,409 |
+| Engine ESM, worker, generated validators and Unicode folding table | 431,266 | 66,247 |
+| Combined | 2,282,445 | 584,512 |
 
 The validators are compiled from the pinned schemas with Ajv standalone during the build. The generated module bundles its helpers and Unicode 16.0 common and full case folding data. The published file list excludes the test corpus, compiler, browser harness and development dependencies.
 
 ## API and implementation decisions
 
 - The synchronous loading functions consume parsed JSON or text after one asynchronous WASM initialization. A schema refusal has no usable preset. Other load errors can coexist with usable items, so a host may choose its own acceptance policy. Dispose a compiled preset only after all of its turns have finished.
-- The Rust host API owns syntax, expressions, declaration checks, capabilities, choices, picks, resource limits and random draws. Rust and WASM use the same evaluator. Values cross the boundary as JSON snapshots. This simplifies ownership but costs serialization time and memory for large histories or state maps. See the [native report](https://github.com/MORS-RP/mors-logic-rs/blob/183ea7bb57242453ad7fe89cf9fd794518d75c63/NOTES.md) for Logic readings, including portable regex details.
+- The Rust host API owns syntax, expressions, declaration checks, capabilities, choices, picks, resource limits and random draws. Rust and WASM use the same evaluator. Values cross the boundary as JSON snapshots. This simplifies ownership but costs serialization time and memory for large histories or state maps. See the [native report](https://github.com/MORS-RP/mors-logic-rs/blob/c495d3b7a6d295f346ab31631980ce3d3ac49dca/NOTES.md) for Logic readings, including portable regex details.
 - RegExp matching and substitution run in a serial worker queue. The deadline can terminate the worker and the next job starts a fresh one. An overloaded queue increases overall latency. The worker is an asset for browser packaging. The implementation uses strict TypeScript for public host data and central result types. Schema-checked file contents and diagnostic and trace projections retain open JSON records.
 - A turn holds its own execution context via a weak reference keyed by the returned object. Its caller owns the messages, commits and event history. Each assembly reconstructs the supplied path. This avoids persistent caches and invalidation on a branch change. The cost grows with the length of the path and the size of the state snapshots.
 - Traces are optional, single-generation documents. A commit projection supersedes the assembly-only projection. A preview omits the commit stage. Replayed mode describes a generation the host re-ran. The host can attach ordered send, edit, manual and reprocess events. The producer leaves `replayable` false and does not embed an input bundle.

@@ -32,6 +32,19 @@
     "build": "node scripts/validators.mjs && tsc",
     "test": "node test/cases.mjs && node test/integration.test.mjs",
     "browser": "node test/browser.mjs",
-    "test:packages": "node test/packages.mjs"
+    "test:packages": "node test/packages.mjs",
+    "use-registry": "node scripts/use-registry.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MORS-RP/mors-js.git"
+  },
+  "homepage": "https://github.com/MORS-RP/mors-js#readme",
+  "bugs": {
+    "url": "https://github.com/MORS-RP/mors-js/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

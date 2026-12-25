@@ -1,6 +1,6 @@
 // Exercise the published file lists and exports, with no sibling workspace links.
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 const destination = resolve('artifacts')
@@ -14,16 +14,32 @@ function npm(cwd, ...args) {
   }).trim()
 }
 try {
-  const version = JSON.parse(readFileSync('package.json', 'utf8')).dependencies['@mors-rp/logic']
-  const logic = 'mors-rp-logic-' + version + '.tgz'
-  copyFileSync(join('vendor/logic', logic), join(destination, logic))
+  const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'))
+  const logic = lock.packages['node_modules/@mors-rp/logic']
   const engine = npm('.', 'pack', '--silent', '--pack-destination', destination)
-  const archives = [join(destination, logic), join(destination, engine)]
+  const archives = [join(destination, engine)]
+  // The pre-release checkout still bootstraps from its lockfile. Release CI
+  // requires a registry lock and exercises a consumer installing only Engine.
+  const local = logic.resolved.startsWith('file:')
+  if (local) archives.unshift(resolve(logic.resolved.slice(5)))
   writeFileSync(
     join(test, 'package.json'),
     JSON.stringify({ name: 'mors-consumer', type: 'module', private: true }),
   )
-  npm(test, 'install', '--offline', '--ignore-scripts', '--no-fund', '--no-audit', ...archives)
+  npm(
+    test,
+    'install',
+    ...(local ? ['--offline'] : ['--registry=https://registry.npmjs.org/']),
+    '--ignore-scripts',
+    '--no-fund',
+    '--no-audit',
+    ...archives,
+  )
+  const installed = JSON.parse(readFileSync(join(test, 'package-lock.json'), 'utf8')).packages[
+    'node_modules/@mors-rp/logic'
+  ]
+  if (installed.version !== logic.version || installed.integrity !== logic.integrity)
+    throw Error('Installed Logic differs from the tested lockfile')
   const example = readFileSync('README.md', 'utf8').split('```js\n')[1].split('```')[0]
   writeFileSync(join(test, 'example.mjs'), example)
   writeFileSync(
@@ -83,7 +99,7 @@ try {
     cwd: test,
     stdio: 'inherit',
   })
-  console.log('Isolated offline install, WASM, regex worker and state passed', archives)
+  console.log('Isolated install, WASM, regex worker and state passed', archives)
 } finally {
   rmSync(test, { recursive: true, force: true })
 }

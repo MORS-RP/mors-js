@@ -1,5 +1,14 @@
 name: Engine conformance
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -13,11 +22,10 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Check pinned MORS files and Logic package
+      - name: Check pinned MORS files
         working-directory: vendor
         run: |
           sha256sum --check --quiet SHA256SUMS
-          sha256sum --check logic/SHA256SUMS
       - name: Install dependencies and build
         run: |
           npm ci
@@ -26,9 +34,18 @@ jobs:
         run: |
           node test/runtime.mjs
           npm test
-      - name: Test offline installation and README example
+      - name: Test package installation and README example
         run: npm run test:packages
       - name: Exercise browser workers and Web Crypto
         run: |
           npx playwright install --with-deps chromium
           npm run browser
+      - name: Save tested package for npm staging
+        if: inputs.release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: artifacts/mors-rp-engine-*.tgz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
