@@ -2,7 +2,6 @@ import { compile, Scope, type Program, type Kind } from '@mors-rp/logic'
 import { presetSchema } from './validators.js'
 import {
   diag,
-  object,
   own,
   map,
   parse,
@@ -17,6 +16,7 @@ import {
 import { parts, portablePattern } from './patterns.js'
 
 export interface Preset {
+  declarations: Obj
   json: Obj
   diagnostics: Diagnostic[]
   blocks: Obj[]
@@ -30,19 +30,9 @@ export interface Preset {
   outlets: string[]
   free(): void
 }
-export function fits(t: string, v: any): boolean {
-  return (
-    v == null ||
-    !t ||
-    t === 'any' ||
-    (t === 'map'
-      ? object(v)
-      : t === 'list'
-        ? Array.isArray(v)
-        : typeof v ===
-          ({ text: 'string', toggle: 'boolean', bool: 'boolean', number: 'number' } as Obj)[t])
-  )
-}
+import { fits } from './operations.js'
+import { accessErrors, check, declarations, staticOps } from './binding.js'
+export { fits }
 function validate(o: Obj, v: any) {
   if (o.type === 'choice') {
     if (o.max === 1 ? v !== null && typeof v !== 'string' : !Array.isArray(v)) return 'type'
@@ -147,15 +137,12 @@ export function loadPreset(input: unknown): {
     if (g.parent && !groups.has(g.parent)) invalid('unknown_group', g.path + '/parent')
     if (loops.has(g.id)) invalid('group_cycle', g.path + '/parent')
   }
-  for (const v of items('variables')) {
-    if (v.name in types[v.scope]) {
-      invalid('duplicate_variable', v.path + '/name', v.name)
-      continue
-    }
+  const doc = declarations(json, 'preset', json.id, diagnostics),
+    unbounded = new Set<Obj>()
+  for (const v of doc.variables) {
     types[v.scope][v.name] = v.type ?? 'any'
-    defaults[v.scope][v.name] = v.default ?? null
+    defaults[v.scope][v.name] = v.initial
     if (v.scope === 'chat') profiles.add('state')
-    if (!fits(v.type, v.default)) diagnostics.push(diag('logic.type', v.name, v.path + '/default'))
   }
   const options = items('options'),
     blocks = items('blocks'),
@@ -178,18 +165,19 @@ export function loadPreset(input: unknown): {
   const linter = new Scope({ chatTypes: types.chat, turnTypes: types.turn })
   function program(item: Obj, key: string, kind: Kind, source = item[key], offset = 0) {
     const p = compile(source, {
-      kind,
+      ...check(kind, types, !!item.source),
       item: item.id,
       chatVars: Object.keys(types.chat),
       choiceOptions: Object.keys(choices),
       wrapper: !!item.source,
     })
     programs.push(p)
-    if (p.diagnostics.length) item.invalid = true
+    const errors = [...p.diagnostics, ...accessErrors(p, doc)]
+    if (errors.length) item.invalid = true
     if (p.state) profiles.add('state')
     if (p.logic) profiles.add('logic')
     for (const d of [
-      ...p.diagnostics,
+      ...errors,
       ...linter.lints(p),
       ...p.comparisons
         .filter((c) => choices[c.key]?.max > 1)
@@ -265,15 +253,7 @@ export function loadPreset(input: unknown): {
     let pattern = item.pattern,
       check = true
     if (capture) {
-      item.ops.forEach((op: Obj, i: number) => {
-        const [, name, part] = op.var.split('.'),
-          path = item.path + '/ops/' + i + '/var'
-        if (!(name in types.chat)) {
-          invalid('capture_var', path, item.id)
-          item.invalid = true
-        } else if (part && !['any', 'map'].includes(types.chat[name]))
-          diagnostics.push(diag('logic.type', item.id, path))
-      })
+      staticOps(doc, item, 'ops', diagnostics, unbounded)
     } else {
       item.replace ??= ''
       const split = (k: string) =>
@@ -312,12 +292,14 @@ export function loadPreset(input: unknown): {
   linter.free()
   if (native && json.requires?.transforms === 'portable')
     diagnostics.push(diag('transform.not_portable', undefined, '/requires/transforms'))
-  if (captures.length || json.requires?.state > 'S0') profiles.add('state')
+  if (captures.length || json.uses?.length || (json.requires?.state && json.requires.state !== 'S0'))
+    profiles.add('state')
   if (profiles.has('state')) profiles.add('logic')
   if (transforms.length) profiles.add('transforms')
   if (json.requires?.profiles && [...profiles].some((x) => !json.requires.profiles.includes(x)))
     diagnostics.push(diag('preset.profiles', undefined, '/requires/profiles'))
   const preset = {
+    declarations: doc,
     json,
     defaults,
     types,

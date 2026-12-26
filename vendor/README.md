@@ -1,6 +1,6 @@
 # Pinned MORS input
 
-The mors directory contains unmodified files from [MORS-RP/mors](https://github.com/MORS-RP/mors) at the revision in MORS_COMMIT. It includes the specification, schema and test trees, the preset example referenced by the fixtures, and upstream licensing files. These files are inputs. Do not format or rewrite them when changing the engine.
+The mors directory contains unmodified files from [MORS-RP/mors](https://github.com/MORS-RP/mors) at the revision in MORS_COMMIT. It includes the specification, schema and test trees, the full examples tree, and upstream licensing files. These files are inputs. Do not format or rewrite them when changing the engine.
 
 Run `sha256sum --check --quiet SHA256SUMS` here to check the pinned files. For an intentional upgrade replace them from the new archive, update the revision and regenerate the manifest with `find mors -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS`. Recheck fixture references, the native Logic table, all runners and the report.
 

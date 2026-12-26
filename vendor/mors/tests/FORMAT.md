@@ -1,13 +1,13 @@
 # Conformance fixture formats (draft)
 
-Four formats, all drafts. The first independent implementation built them while it read the Preset 0.1 and Lore 0.1
-drafts. MORS adopted the Preset case format and the MORS Logic table on 2026-12-23
-([decision 0007](../decisions/0007-conformance-formats.md)), and the two Lore formats with Lore 0.1 revision 2 the
-same day. The MORS Logic table, first named `mors.preset.logic-cases`, became `mors.logic.cases` when MORS Logic
-became its own module ([decision 0008](../decisions/0008-logic-module.md)); its rows did not change. With MORS Logic
-revision 1 its section became self-contained: the table's own fixture and comparison rules; revision 2 defines read
-records in MORS Logic §4, so the rules for them no longer rest on another document. Changes go through this
-repository like any spec change.
+Five formats, all drafts. The first independent implementation built the first four while it read the Preset 0.1 and
+Lore 0.1 drafts, and `mors.state.case` was written with the first MORS State 0.1 cases (2026-12-25). MORS adopted the
+Preset case format and the MORS Logic table on 2026-12-23 ([decision 0007](../decisions/0007-conformance-formats.md)),
+and the two Lore formats with Lore 0.1 revision 2 the same day. The MORS Logic table, first named
+`mors.preset.logic-cases`, became `mors.logic.cases` when MORS Logic became its own module
+([decision 0008](../decisions/0008-logic-module.md)); its rows did not change. With MORS Logic revision 1 its section
+became self-contained: the table's own fixture and comparison rules; revision 2 defines read records in MORS Logic §4,
+so the rules for them no longer rest on another document. Changes go through this repository like any spec change.
 
 ## `mors.preset.case` 0.1 — one generation
 
@@ -19,10 +19,12 @@ One JSON file holds every input of one generation and, optionally, what the run 
   "id": "lantern-normal-01",
   "description": "…",
   "preset": { "path": "../../../examples/preset/lantern.json" },   // relative to the case file, or { "inline": {…} }
-  "engine": { "state_level": "S2", "allow_overrides": true, "transform_timeout_ms": 100 },
+  "engine": { "state_level": "S2", "allow_overrides": true, "transform_timeout_ms": 100 },   // "state_window": N
   "options": { "muses": ["cartographer", "cook"] },   // stored selections, raw: invalid ones are allowed on purpose
   "global": {},
   "state": { "chat": { "visits": 2 }, "picks": {} },  // optional: the state before the first history message
+  "start": { "seeds": [], "manual": [] },             // optional: the chat start's seeds and manual commits (MORS State)
+  "books": [{ "binding": "reach", "kind": "chat", "rank": 1, "book": { "path": "../books/reach.book.json" } }],
   "card": {
     "name": "Mara", "description": "…", "personality": "…", "scenario": "…", "tags": [],
     "system_prompt": "", "post_history_instructions": "{{original}} …",
@@ -39,11 +41,12 @@ One JSON file holds every input of one generation and, optionally, what the run 
   },
   "channels": { "summary": "" }, "author_note": "", "memory": "",   // author_note: text, or null when left out
   "history": [
-    { "id": "m0", "role": "assistant", "kind": "greeting", "content": "…" },
+    { "id": "m0", "role": "assistant", "kind": "greeting", "content": "…",
+      "commit": { "seeds": [{ "op": "set", "var": "chat.visits", "value": 0 }] } },
     { "id": "m1", "role": "user", "content": "…" },
     { "id": "m2", "role": "assistant", "content": "…", "raw": "… [TAG] …",
       "commit": { "template": [{ "op": "set", "var": "chat.visits", "value": 1 }], "picks": { "clerk": "Sef" },
-                  "captures": [{ "op": "add", "var": "chat.coins", "value": -2 }] },
+                  "captures": [{ "capture": "coins", "ops": [{ "op": "add", "var": "chat.coins", "value": -2 }] }] },
       "manual": [{ "ops": [{ "op": "set", "var": "chat.bag", "value": "empty" }] }] },
     { "id": "m3", "role": "assistant", "swipes": [{ "content": "…", "commit": {} }, { "content": "…" }], "active": 1 }
   ],
@@ -66,12 +69,34 @@ One JSON file holds every input of one generation and, optionally, what the run 
   reply text where a message can still be continued or reprocessed. The snapshot (§9.6) and the baseline of
   `regenerate` / `swipe` / `continue` (§8.2) are derived from it, never given. History messages are given as stored: a
   greeting's name tokens are already substituted (Preset §6.4).
-- **`state`** is the state before the first history message; the runner replays the history's commits on top of it.
-  It exists for cases whose start state can't be derived from their history. A partial `state.chat` is completed
-  from the preset's declared defaults.
+- **`state`** is the state before the commits of the history and of `start`: it stands in for the initial values of
+  MORS State §8.1 step 1 (the runner replays `start` and the history's commits on top of it, in the order of State
+  §8.1). It exists for cases whose start state can't be derived from their history. A partial `state.chat` is
+  completed from the preset's declared defaults, and each book's namespace from its declared defaults; `state` may
+  also give `namespaces` (by key, for the books' namespaces) and `locked` (State §12.1). Its values are taken as
+  given, without conforming them.
+- **`start`** (optional, Preset revision 16): the chat start's record, a MORS State `StartCommit` without `base`:
+  `seeds` (the start seeds) and `manual` (the start-state manual commits, in the order made). State §8.1 replays the
+  start seeds before the opening greetings' commits and the start-state manual commits after them. Absent: an empty
+  start.
+- **`books`** (optional, Preset revision 16): the bound lorebooks that declare state, written as in
+  `mors.state.case` (`{binding, kind, rank, book}`, `book` a MORS Lore 0.2 fragment as State §15.2 draws it: `id`,
+  `name`, `state` and `entries` with `effects`). Owner order follows `rank`, then binding id; each book owns the
+  namespace its `book.state.namespace` names (State §4.1), and its captures join the capture order after the preset's
+  (State §6.6). An entry of `lore` (any slot) whose `binding` names a book and whose `id` names one of that book's
+  entries is an **admitted** entry of that book (State §15.2 item 2: an entry that placement then drops included); the
+  runner stages the effects of the admitted entries into the lore part (Preset §8.1 step 3). Other entries of `lore`
+  are text only. Diagnostic paths into a book are pointers into that document, as in `mors.state.case`.
 - **History commits**: a commit that no longer applies (§9.6) is replayed with `state.replay`, as an engine would; a
-  malformed commit (not the shape of §9.5) makes the case invalid. In a case the host's record is the case file: the
-  `path` of `state.replay` is a JSON pointer into it (`/history/3/commit/captures/1`, `/history/2/manual/0/ops/0`).
+  malformed commit (not the shape of a MORS State `Commit`, such as a capture part written as one list of operations,
+  or `null`) makes the case invalid. Since Preset revision 16 a history commit may hold every part of State §7.1
+  (`seeds`, `lore`, `template`, `picks`, `captures` with `binding` on a book's records, `capture_errors`, `fallbacks`,
+  `agents`), a greeting may carry a commit (its seeds, its greeting captures and its recorded fallbacks), a user message
+  its user captures, and a manual commit `lock` and `unlock` operations and, for a fold, `picks`. A message without a
+  commit has the empty commit. A capture record, a lore entry's operations, an agent part or a manual commit that no
+  longer applies is skipped whole and reported at its first operation that does not apply. In a case the host's
+  record is the case file: the `path` of `state.replay` is a JSON pointer into it
+  (`/history/3/commit/captures/1/ops/0`, `/history/2/manual/0/ops/0`, `/start/manual/0/ops/1`).
 - **History ids** are required. `gen.target` names the message being replaced or extended; without it, the last
   message if it is an assistant message.
 - **Seed**: a decimal string up to 2^64−1, or `0x` with up to 16 hex digits (JSON numbers lose precision above
@@ -99,8 +124,9 @@ One JSON file holds every input of one generation and, optionally, what the run 
 - **`card.examples`** is a list of dialogues, each a list of `{role, content}` messages (Preset §6.2), never one text
   (a case that gives one is a case error); `removed` and trace origins index it.
 - **Card override fields** use their usual card names (`system_prompt`, `post_history_instructions`).
-- **`engine`**: `state_level` (REQUIRED: the level to run at) and `allow_overrides` (default `true`), which a trace
-  writes in `run.settings`; `transform_timeout_ms`, the time budget of Preset §10.4, which no case relies on (a trace
+- **`engine`**: `state_level` (REQUIRED: the level to run at), `state_window` (an integer ≥ 1, only with
+  `state_level` `S2`: the engine is at "S2 within window N", Preset §9.6) and `allow_overrides` (default `true`), which
+  a trace writes in `run.settings`; `transform_timeout_ms`, the time budget of Preset §10.4, which no case relies on (a trace
   writes it as informative, if at all).
 - **`model`**: the `model` root of the generation (Preset §7.3). A runner reports `assembly.prefill_unsupported`
   (Preset §8.1) when the list ends with an assistant message and `model.prefill` is false, as an adapter would; it
@@ -136,27 +162,43 @@ One JSON file holds every input of one generation and, optionally, what the run 
   ranges in UTF-16 code units of the text the captures read (Preset §9.4: the reply text, which is `R` unless a
   prefill starts the reply; on a continue, the target's raw reply followed by `R`), and the resolved operations
   (Preset §9.5). `draws`: `{index, fn, block, u,
-  result}`. `writes`: `{block, target, value, staged}` (`staged` is true for a `chat` write, Preset §9.3). `picks`:
+  result}`. `writes`: `{block, target, value, staged}` (`value` is the value the block computed, as the template part
+  records it, and `staged` is true for a `chat` or `state` write, Preset §9.3). `picks`:
   `{block, key, value}`. `removed`: the budget removals (Preset §8.3), in removal order: one item
   `{kind: "history", from, to, count}` for the history messages removed, which are always the oldest (their first and
   last `id` in the case, and how many: `count` counts the messages removed, and a hidden message between `from` and
   `to` is not one, Preset §6.2), and one item `{kind: "examples", index}` per example dialogue (its 0-based
-  index in `card.examples`). `snapshot`, `staged` and `state_after`: `{chat, picks}`, the chat variables and the pick map.
-  `snapshot` is the snapshot the assembly starts from. `staged` holds, for each `chat` variable the assembly wrote, its
-  value after its last write (the whole variable, for a write into a key path), and every pick it staged, not the rest
-  of the working state (also when Preset §9.3 discards them). `state_after` is the state after the commit. For a
-  continue, `commit` is the commit the target holds afterwards (Preset §9.4 Continue).
+  index in `card.examples`). `snapshot`, `staged` and `state_after`: `{chat, picks}`, the chat variables and the pick map,
+  with `namespaces` (by key) for the books' namespaces and `locked` (State §12.1) where a case has them.
+  `snapshot` is the snapshot the assembly starts from. `staged` holds, for each variable the assembly wrote (a `chat`
+  variable, or under `namespaces` another owner's), its value after its last write (the whole variable, for a write
+  into a key path; the conformed value, Preset §9.3), and every pick it staged, not the lore part or the rest of the
+  working state (also when Preset §9.3 discards them). `state_after` is the state after the commit. For a continue,
+  `commit` is the commit the target holds afterwards (Preset §9.4 Continue). A write that fails (Preset §9.2, §9.3) is
+  not one of the `writes`.
   `options`: the effective value of every option (Preset §4.1, §4.3), block toggles (Preset §4.4) included, compared by
   JSON equality. `pos`: `{line, col, offset}` as Preset §14 defines them; each of its three members compares only when
   the expected item lists it (the fixtures list `line` and `col`). `snapshot`, `staged` and `state_after` compare as
-  wholes, by JSON equality.
-- `captures` has one record per capture of the preset, in document order, invalid ones included. A capture that did
-  not run (its `when` false, or skipped as invalid) has `ran: false` and empty `matches`, `ranges` and `ops`.
-  `no_match` is `true` exactly when the capture has no match, whether it ran or not, and `false` otherwise.
-- `commit` compares by JSON equality, except `capture_error`, which compares on the members the expected item lists.
+  wholes, by JSON equality, except that `namespaces: {}` equals an absent `namespaces`, and `locked: []` an absent
+  `locked`.
+- `captures` has one record per capture of the preset, in document order, invalid ones included, then one per capture
+  of each book, in owner order (State §6.6), with `binding` (its book's binding id). A capture that did not run (its
+  `when` false, skipped as invalid or disabled, or of a source other than `reply`, Preset §9.4) has `ran: false` and
+  empty `matches`, `ranges` and `ops`.
+  `no_match` is `true` exactly when the capture has no match, whether it ran or not, and `false` otherwise. A capture
+  that failed (Preset §9.4 step 3) lists the matches it found with `ops: []`; the others keep their `ops`, since each
+  capture is all or nothing on its own.
+- `commit` compares its parts one by one by JSON equality (since Preset revision 16, an absent part equals an empty
+  one: `[]` or `{}`, State §7.1), except `capture_errors`. Its `captures` (Preset §9.5) are the capture records of
+  the captures that applied, compared in order, each with its `capture`, its `binding` (a book's capture) and its
+  `ops`; `[]` when none applied. `capture_errors` compares item by item, in order, on the members each expected item
+  lists, and the two lists must have the same length; an expected commit without `capture_errors` asserts that no
+  capture failed.
 - `diagnostics` compares as a multiset of the listed fields; no extra diagnostic is allowed. Each item compares
-  `code`, `level`, `id`, `path`, `pos` and the normative `data` members of Preset §14, each only when the expected
-  item lists it. A listed informative `data` member is an annotation and is not compared.
+  `code`, `level`, `id`, `path`, `pos` and the normative `data` members of Preset §14 (for State's codes, of State
+  §14), each only when the expected item lists it. A listed informative `data` member is an annotation and is not
+  compared. The bind diagnostics (State §4.5) of the case's documents are reported once, and the replay diagnostics of
+  each state the run derives as Preset §9.6 says.
 - A load error compares its `code`, its position (`path` and `pos`) and the normative `data` members of Preset §14,
   as the expected item lists them; `level` and `id` compare when listed, as for any diagnostic.
 - Warnings that the spec requires validators to give are diagnostics like any other: a case that does not list one
@@ -310,8 +352,9 @@ JSON number in `inputs` is read as the nearest double; one beyond the double ran
 
 ## `mors.lore.case` 0.1 — one lore activation
 
-Described in [MORS Lore §8](../spec/lore/0.1/spec.md#8-conformance-tests); fixtures in [`lore/`](lore/README.md).
-Shape:
+Described in [MORS Lore §8](../spec/lore/0.1/spec.md#8-conformance-tests) and
+[MORS Lore 0.2 §8](../spec/lore/0.2/spec.md#8-conformance-tests); fixtures in [`lore/`](lore/README.md). The members
+marked (Lore 0.2) below came with the first Lore 0.2 draft (2026-12-26). Shape:
 
 ```jsonc
 {
@@ -345,6 +388,26 @@ Shape:
     "rolls": [{ "address": ["prob", "char", "mill", "0"], "u": 0.9456320051 }],
     "passes": 1, "budget_used": 12,
     "diagnostics": [{ "code": "lore.unbound_anchor", "level": "warning", "slot": "named:cellar", "fallback": null }]
+  }
+}
+```
+
+The members of a Lore 0.2 case, beside those above:
+
+```jsonc
+{
+  "engine": { "level": "S2" },                    // MORS State as a Lore 0.2 host; absent: no State
+  "preset": { "path": "../books-0.2/harbour.preset-state.json" },   // the preset's State members, or { "inline": {…} }
+  "state": { "chat": { "hour": 20 }, "namespaces": { "watch": { "alarm": true } }, "locked": [] },   // the snapshot
+  "global": { "season": "winter" },
+  "lore": { "exclude": ["chat"], "budget": { "tokens": 40 }, "entries": { "char/mill": { "enabled": false } } },
+  "expect": {
+    "decisions": [{ "entry": "char/fog", "result": "stopped", "stage": "eligibility", "reason": "state_condition" }],
+    "lore_part": [{ "ref": { "binding": "char", "entry": "mill" },
+                    "ops": [{ "op": "add", "var": "state.watch.visits", "value": 1 }] }],
+    "staged": { "namespaces": { "watch": { "alarm": true, "visits": 3 } } },
+    "diagnostics": [{ "code": "state.effect_error", "level": "warning", "ref": "char/gate",
+                      "path": "/entries/2/effects/0", "op": 0, "reason": "not_a_list" }]
   }
 }
 ```
@@ -403,6 +466,38 @@ applies to each. `evidence` keeps the object form of Lore §6.3.
   listed). Absent: `codepoints/4`. Budget figures (`budget.tokens`, book budgets, `context.tokens`) are in the same
   units.
 
+**Lore 0.2 cases.** A case that binds a Lore 0.2 book, or holds `engine`, `preset`, `state`, `global` or `lore`, is a
+Lore 0.2 case; the Lore 0.2 cases are in `lore/cases-0.2/` and their books in `lore/books-0.2/`. A runner that
+implements only Lore 0.1 reports them as skipped. A Lore 0.2 case may bind books of both versions (Lore 0.2 §3.3).
+Its inputs, beside those above:
+
+- **`engine`** (Lore 0.2): the engine's claim for MORS State as a Lore 0.2 host (Lore 0.2 §4.1, §4.3; State §15.2):
+  `level`, `S0`, `S1` or `S2`, and, only with `S2`, `window`, an integer ≥ 1, for "S2 within window N" (State §8.2).
+  Absent: the engine does not implement MORS State, so conditions, effects and a book's captures are handled as Lore
+  0.2 §4.2 says, and `preset`, `state` and `global` are not read. A case for an engine with State binds no Lore 0.1
+  book whose reserved members it relies on being read: they are never read (Lore 0.2 §3.3).
+- **`preset`** (Lore 0.2): the chat's preset as a **State document**, as in `mors.state.case`: `id` (REQUIRED), `name`,
+  `requires` with only `state`, and the State members (`state_version`, `variables`, `captures`, `uses`,
+  `migrations`). It owns the namespace `chat` (State §4.1) that conditions read and effects may write, and comes first
+  in owner order. Absent: no preset is bound, and no owner holds `chat` (a read of it gives `null`, State §4.2). Its
+  captures do not run in a lore case. Diagnostic paths into it are those of a whole preset (`/variables/0`).
+- **`state`** (Lore 0.2): the snapshot the conditions read (Lore 0.2 §6.11; State §2), written as the `head` of a
+  `mors.state` document (State §12.1): `chat`, `namespaces` (by key) and `locked`; `picks` is allowed and not read.
+  The runner derives nothing: the snapshot is given as the chat holds it before the generation. A variable of a bound
+  owner that it leaves out, or a namespace it leaves out, takes its initial values (State §9.1), and a value of a
+  variable that no bound owner declares is unreadable. The snapshot is also the base of the lore part's operations
+  (State §5.4), and `locked` the variables a lock holds (State §10.4). Absent: every variable at its initial value,
+  nothing locked.
+- **`global`** (Lore 0.2): the host's cross-chat store, an object, read by conditions as `global` (Lore 0.2 §6.11).
+  Absent: `{}`.
+- **`lore`** (Lore 0.2): the chat inputs of Lore 0.2 §6.10, `{exclude, budget, entries}`, with the names MORS Chat 0.1
+  gives them in `settings.lore`, so a host copies them. `budget` replaces members of the case's `budget` as §6.10 says,
+  `entries` keys are refs. Absent: no chat input.
+- **Counts.** A condition reads `history.count` as the message count (`message_count`, else the length of `chat`), and
+  `history.user_count` and `history.assistant_count` as the user and assistant messages of `chat`; a case whose
+  conditions read either of those two gives no `message_count` other than the length of `chat`. `activations()` and
+  `max_activations` count the messages of `chat` whose `activated` lists the entry (Lore 0.2 §6.4), as timers do.
+
 ### Expectations
 
 - **Slot keys**: `by_slot` and `texts` are keyed by slot: a slot name, `at_depth:<depth>:<role>` (depth in decimal,
@@ -442,6 +537,15 @@ applies to each. `evidence` keeps the object form of Lore §6.3.
   does not rest on an open point of Lore, or with a reading. Absent: not compared.
 - **`budget_used`**: Trace `budget.used`: the total cost of the entries admitted at Lore §6 step 8, budget-exempt
   ones included, with or without a merged budget. Absent: not compared.
+- **`lore_part`** (Lore 0.2): the generation's lore part (Lore 0.2 §6.12; State §7.1), a list of
+  `{ref: {binding, entry}, ops}` items in State's shape (the ref as an object, not as a string), compared as a list:
+  the same length, item by item, by JSON equality. `[]` means that no entry staged an operation. Absent: not
+  compared.
+- **`staged`** (Lore 0.2): the state after the lore part is applied to the snapshot, which the assembly's templates
+  read after lore activation (State §15.1 item 3), written as `state` is, with every declared variable of every bound
+  owner at its value. Each member it lists (`chat`, `namespaces`, `locked`) compares as a whole, by JSON equality, as
+  `state` does in `mors.state.case`: `locked` as a list in the order of State §12.1, `[]` equal to an absent `locked`,
+  and `namespaces: {}` equal to an absent `namespaces`. Absent: not compared.
 - **Diagnostic items**: `code`, `level` (Trace's `severity`), `ref` (an entry ref, or a binding id for a book-level
   finding), and per code: `check` for `lore.invalid` and `lore.lint`; `index` for a `lore.invalid` or `lore.lint`
   item about an entry without a usable id (Lore §3.1), whose `ref` is then the binding id (a book-level item has no
@@ -453,6 +557,18 @@ applies to each. `evidence` keeps the object form of Lore §6.3.
   diagnostics rule of `mors.preset.case` applies (a multiset; no extra diagnostic), so how many items one finding
   gives follows Lore (one `schema` item per entry or book, however many violations: Lore §3.1, §6.8), or the case's
   reading.
+- **Lore 0.2 decisions and diagnostics.** The reasons `max_activations` and `state_condition` are eligibility stops
+  (Lore 0.2 §6.9), written with `stage: "eligibility"`; like every eligibility stop they carry no `pass`, `matched_keys`
+  or `via`. `feature` of `lore.unsupported` may also be `when`, `effects` or `captures`, and `check` of `lore.invalid`
+  one of State's checks (Lore 0.2 §3.1). For the codes of MORS Logic and MORS State that a Lore 0.2 engine reports (Lore
+  0.2 §6.8), an item lists `ref`, the id Lore 0.2 §6.8 and State §14 give (an entry ref, a binding id, or a namespace
+  key for State's bind diagnostics); `path`, a JSON pointer into the document that holds the mistake (a book, or the
+  case's `preset`; `"path": null` asserts that the diagnostic has none); and the normative `data` members of State §14
+  as flat fields (`check`, `op`, `reason`, `var`, `writer`, `namespace`), or `limit` for `logic.limit`. A `lore.invalid`
+  item, for one of State's checks too, lists the members above for `lore.invalid` and no `path` (Lore 0.2 §6.8). The
+  diagnostics compared are those of one run: the load diagnostics of the bound books and of the `preset`, once each;
+  State's bind diagnostics and `state.level`, once; and those the run makes, staging the lore part included. A book the
+  chat leaves out (`lore.exclude`) is not bound and gives none.
 
 ## `mors.lore.roll-cases` 0.1 — Lore addressed rolls
 
@@ -470,3 +586,182 @@ hex digits and compare as integers; `u` compares by equality.
 
 A row with a `reading` stands for a roll whose address depends on an open point of the text; the reading names the
 interpretation it assumes.
+
+## `mors.state.case` 0.1 — one step on one chat
+
+One JSON file holds the documents a chat binds, the engine's claim, the chat as the host stores it (its start and its
+path), and **one step**: one thing the story or the user does to the chat. `expect` says what the chat holds
+afterwards. Written with the first MORS State 0.1 cases ([State §16](../spec/state/0.1/spec.md#16-conformance));
+fixtures in [`state/`](README.md#state). Where a State case needs what a `mors.preset.case` already has (a history
+message, a commit, a diagnostic item, what "passes" means), it uses the same members and rules, and this section says
+only what differs.
+
+```jsonc
+{
+  "format": "mors.state.case", "version": "0.1",
+  "id": "state-conform-round-01",
+  "description": "…",
+  "engine": { "level": "S2", "hosts": ["preset", "lore"] },        // "window": N for "S2 within window N"
+  "preset": { "path": "../documents/harbour-log.preset.json" },    // relative to the case file, or { "inline": {…} }
+  "books": [{ "binding": "breakwater", "kind": "chat", "rank": 1, "book": { "path": "../documents/breakwater.book.json" } }],
+  "agents": [{ "key": "lookout", "continue": true, "declarations": { "uses": [{ "namespace": "chat" }] } }],
+  "card": { "mors_state": { "seeds": [{ "var": "chat.clock", "value": "Day 1 · 05:40" }] } },
+  "start": { "seeds": [{ "op": "set", "var": "chat.clock", "value": "Day 1 · 05:40" }], "manual": [] },
+  "history": [
+    { "id": "m0", "role": "assistant", "kind": "greeting", "card_greeting": 0, "content": "…",
+      "commit": { "seeds": [{ "op": "set", "var": "chat.tide", "value": 9 }] } },
+    { "id": "m1", "role": "user", "content": "…" },
+    { "id": "m2", "role": "assistant", "active": 0,
+      "swipes": [{ "content": "…", "raw": "… [TIDE +1]",
+                   "commit": { "captures": [{ "capture": "tide", "ops": [{ "op": "add", "var": "chat.tide", "value": 1 }] }] },
+                   "manual": [{ "ops": [{ "op": "lock", "var": "chat.tide" }] }] },
+                 { "content": "…" }] }
+  ],
+  "step": { "kind": "reply", "type": "normal", "id": "m3", "text": "… [CLOCK: Day 1 · 07:10]",
+            "writes": [{ "block": "harbour_state", "target": "chat.coins", "value": 7 }],
+            "lore": ["breakwater/lamp_room"], "picks": {}, "agents": [] },
+  "expect": { "state": {}, "commit": {}, "stored": "…", "path": [], "start": {}, "output": "…", "export": {},
+              "diagnostics": [] },
+  "readings": { "/expect/state": "why this expectation rests on a reading" }
+}
+```
+
+### Inputs
+
+- **`engine`** (REQUIRED): the claim of State §8.2. `level` is `S0`, `S1` or `S2`; `window`, an integer ≥ 1 and only
+  with `S2`, makes it "S2 within window N". `hosts` lists the host parts the engine implements: `preset` (always) and
+  `lore` (MORS Lore 0.2 declarations, captures and effects, State §15.2), which every case that binds a book claims.
+- **`preset`** (REQUIRED): the chat's preset, as a **State document**: the members a preset carries at its top level
+  for State (State §15.1 item 1): `id` (REQUIRED; the owner id an export names, State §12.1), `name`, `description`
+  and `license` (informative), `requires` with only `state` (a level as State §8.2 writes it: `"S0"`, `"S1"`, `"S2"` or `{ "level": "S2", "window": N }`), and
+  `state_version`, `variables`, `captures`, `uses` and `migrations` (State's `$defs/HostDeclarations`). The rest of a
+  preset (blocks, options, transforms) belongs to MORS Preset and is not in a State case: the step gives what the
+  assembly produced. Diagnostic paths into the document are the pointers a whole preset would have
+  (`/variables/3/default`, `/captures/1/ops/0`).
+- **`books`**: the bound lorebooks, each `{binding, kind, rank, book}` as in `mors.lore.case`, `book` being `path` or
+  `inline`. Owner order (State §4.1) follows `rank`, then binding id (MORS Lore §6.5). A book is a MORS Lore 0.2
+  fragment as State §15.2 draws it (the shape of `examples/state/*.lore-fragment.json`): `book` with `id`, `name` and
+  `state` (State's `$defs/BookState`), and `entries`, each with a unique `id` and, where it has them, `effects`
+  (`$defs/Effects`). Content, activation and groups are informative here: lore activation is MORS Lore's, and the step
+  names the entries it admitted. Diagnostic paths into a book are pointers into that document
+  (`/book/state/variables/0/default`, `/entries/1/effects/0`).
+- **`agents`**: the enabled agents (State §15.3), as stubs: `key` (an `Id`); `continue` (default `true`), whether the
+  agent's trigger includes `continue`, so that it runs again for one (State §7.3); and `declarations`, its State
+  members (`$defs/HostDeclarations`: `uses` lets it write another owner's variables, State §4.3). An agent that is not
+  listed is not enabled. Absent: no agent is enabled, so every verdict's fallback is recorded (State §3.6).
+- **`card`**: the card as the chat binds it now: `mors_state`, its `CardSeeds` (State §9.2). A `greeting` step and a
+  `rebuild` read it. The seeds a chat already recorded are in `start` and in the greeting commits.
+- **`cards`**: in a group chat, the members' cards in the group's member order, each as `card` is; a case gives
+  `card` or `cards`, not both. A `rebuild` records the start seeds from them as State §9.2 says for a group chat.
+- **`start`**: the chat start's record, a `StartCommit` (State §7.1): `base` (from an import), `seeds` (the start
+  seeds recorded when the chat was created) and `manual` (the start-state manual commits, in the order made). Absent:
+  an empty start.
+- **`history`**: the current path, oldest first, written as in `mors.preset.case`: `id` (REQUIRED, unique), `role`
+  (`user`, `assistant` or `system`), `kind: "greeting"` on a greeting, `name` (informative), `content` (the stored
+  text), `raw` (the raw text, where the host kept it), `commit` (a State `Commit`, §7.1) and `manual` (its manual
+  commits, in the order made); or, for a message with swipes, `swipes`, a list of `{content, raw, commit, manual}`,
+  with `active` (default 0). `card_greeting`, on a greeting or on one of its swipes, is the card greeting it shows (`0`
+  for the card's first message, `1`, `2`… for its alternates, as `CardSeeds.greetings` counts them). A message without
+  `commit` has an empty commit, as a Preset 0.1 greeting does. The commits are the record the chat holds: the runner
+  replays them (State §8.1) and never runs captures again for them. A commit or a manual commit that the State schema
+  refuses makes the case invalid. The `state_version` the chat recorded for each owner (State §11.4) is the one its
+  document has before the step.
+- **`step`** (REQUIRED): one action, by `kind`:
+
+  | `kind` | Members | What happens |
+  |---|---|---|
+  | `send` | `id`, `text` | the user sends `text` as a new message `id`, which the host accepts (State §6.4, source `user`) |
+  | `greeting` | `id` or `target`, `card_greeting`, `text` | a greeting swipe is created (State §9.3): a new greeting message `id` at the end of the path, or a new swipe of the greeting `target`, made active; `text` is after name substitution |
+  | `reply` | `type`, `id` or `target`, `text`, `writes`, `lore`, `picks`, `agents`, `status` | a generation ends (below) |
+  | `select_swipe` | `target`, `swipe` | the user chooses swipe `swipe` (0-based) of `target` |
+  | `edit` | `target`, `text` | the user replaces the stored text of `target`'s active swipe with `text` |
+  | `reprocess` | `target` | State §10.1, on `target`'s active swipe |
+  | `manual` | `ops` | the user makes a manual commit (State §10.2), attached to the active swipe of the last message of the path, or to the chat's start when the path is empty |
+  | `delete` | `ids` | the user deletes the messages `ids` (State §10.3) |
+  | `fork` | `at` | the user forks a new chat whose path ends with `at`; `expect` describes the new chat |
+  | `rebuild` | — | State §9.4, over the current path |
+  | `bind` | `preset`, `books`, `agents`, `card` or `cards` | the chat binds these documents from now on (State §2, "Bind"); a member left out keeps the case's |
+  | `import` | `document` | a `mors.state` document (`path` or `inline`) is imported into the chat (State §12.3); it passes the State schema, except in a case that expects it refused for its format (`state.import` with `reason` `format`), where it fails it |
+  | `export` | — | the chat's state is written as a `mors.state` document (State §12.2) |
+  | `read` | `template` | `template`, a MORS Logic template, is evaluated as the content of a preset block in the assembly of the next normal generation, with nothing staged (State §15.1 item 3); nothing changes |
+
+  A **`reply`** is a generation: `type` is `normal` (the default; a new assistant message `id`), `regenerate` or
+  `swipe` (a new swipe of `target`, made active; a target without `swipes` keeps its content and commit as swipe 0),
+  or `continue` (`target` is extended, State §7.3, §15.1 item 5). `target` defaults to the last message of the path.
+  `text` is the reply text that captures read (MORS Preset §9.4); for a continue it is the continuation alone, `R`,
+  which follows the target's raw text. `writes` are the template writes the assembly made, in evaluation order, each
+  `{block, target, value}`: the block that ran the `#set`, the path it wrote (State §5.1) and the value it computed; the
+  runner stages each as MORS Preset §9.3 and State §5.3 and §5.4 say. `lore` lists the entries lore activation admitted,
+  as refs `"<binding>/<entry>"`, in any order; the runner stages their effects (State §15.2). `picks` are the picks the
+  assembly staged. `agents` are the agent parts made for the reply, each `{agent, phase, ops}` (`$defs/AgentPart`), in
+  the order made. `status` is `completed` (the default), `stopped` or `failed`. A `stopped` generation is one the host
+  keeps (MORS Preset §9.3): a normal reply's new message, a regenerate's or swipe's new swipe (made active), or a
+  continue's continuation, appended to the target's stored text. Captures do not run on it, its writes, lore entries,
+  picks and agent parts are discarded, and its text is stored as it came; a new message or swipe has no commit
+  (`commit: null`), and a continue's target keeps its commit. A `failed` generation leaves the chat as it was. A step
+  that breaks a rule of State (a
+  `swipe` of a user message, a `target` that is not on the path, a ref to an entry no bound book holds) is a case
+  error.
+
+### Expectations
+
+What "passes" means is as for `mors.preset.case`: a runner compares only the members `expect` lists; a case without
+`expect` is not a test; a case that breaks a rule of this format is a case error; `null` for a member of an expected
+item means the member must be absent, unless State gives `null` as a value of it (a variable's value, an operation's
+`value`); and `readings` (with `reading` on any item) are annotations. Numbers compare by value and maps by their key
+sets. The members:
+
+- **`state`**: the head after the step (State §2), written as the `head` of a `mors.state` document (State §12.1):
+  `chat`, `picks`, `namespaces` (by key, one member for each bound owner other than the preset) and `locked`. Each
+  member it lists compares as a whole, by JSON equality; `locked` as a list in the order of State §12.1, `[]` equal to
+  an absent `locked`, and `namespaces: {}` equal to an absent `namespaces`. A member it leaves out is not compared.
+  After a `fork`, the head of the new chat.
+- **`commit`**: the commit of the step's message after the step: of the new message or swipe for `send`, `greeting`
+  and `reply`; of the target's active swipe for a continue, `reprocess`, `edit` and `select_swipe`. Its parts compare
+  one by one by JSON equality, an absent part equal to an empty one (State §7.1: `[]` or `{}`), except
+  `capture_errors`, which compares as in `mors.preset.case`: item by item, in order, on the members each expected item
+  lists, the two lists of the same length; an expected commit without `capture_errors` asserts that no capture failed.
+  `null` means no commit.
+- **`stored`**: the stored text of the step's message (its active swipe) after the step, exactly. A State case has no
+  `stored` transforms, so where captures ran it is the text that State §6.5 step 4 leaves.
+- **`path`**: the path after the step, every message in order, each an item `{id}` with, optionally, `active` and, for
+  its active swipe, `commit`, `manual` and `stored`. The ids compare as a list: the same messages, in the same order.
+  The other members compare where an item lists them: `commit` as above, a message that holds no commit (a Preset 0.1
+  greeting, or one whose commits an import removed) comparing equal to `{}`; `manual` as a list, by JSON equality, an
+  absent `picks` in a manual commit equal to `{}`; `stored` exactly; `active` as a number.
+- **`start`**: the chat start's record after the step, `{base, seeds, manual}`, each member compared where listed:
+  `seeds` and `manual` by JSON equality, `[]` equal to an absent list; `base` as `state` compares, and `"base": null`
+  means no base.
+- **`output`**: the output of a `read` step, exactly (MORS Logic §8).
+- **`export`**: the document an `export` step writes. The members it lists compare: `format`, `version`, `level` and
+  `window` (`null`: absent) by value; `log` as below (`null`: absent); `head` as `state` compares; `owners`
+  item by item, in order, the two lists of the same length, on the members each expected item lists; `position` on
+  the members it lists, and its `last` on the members that lists. `producer`, `created` and `extensions` are the
+  engine's own and are not listed. A `log` holds members that State leaves optional (`id`, `sha256`) and members with
+  defaults, so it compares by its parts: `start` as the `start` expectation compares (an absent `start` equal to an
+  empty one), and `messages` item by item, in order, the two lists of the same length, each on the members its
+  expected item lists: `id`, `role` and each `sha256` exactly, `greeting` and `active` by value (absent equal to
+  `false` and `0`), and `swipes` item by item, the two lists of the same length, an expected `null` matching only
+  `null`, each swipe on the members it lists: `commit` as `commit` compares (an absent commit equal to `{}`) and
+  `manual` as in a `path` item (an absent `manual` equal to `[]`).
+- **`diagnostics`**: a multiset, as in `mors.preset.case`: no extra diagnostic is allowed, and each item compares
+  `code`, `level`, `id`, `path` and the normative `data` members of State §14 (and of MORS Preset §14 for the codes it
+  defines), each only where the item lists it. The diagnostics compared are: the load diagnostics of the documents
+  bound before the step, and of each document a `bind` step brings, once each; the bind diagnostics (State §4.5) and
+  `state.level`, once for the binding before the step and once more for a binding that a `bind` step makes; the
+  diagnostics the step makes (State §5.2, §5.3, §6.5, §8.2, §10.2, §11.4, §12.3); and the replay diagnostics
+  (`state.replay`, `state.migrate`) of deriving the head after the step, each once. Diagnostics of the states derived
+  on the way (the head before the step, a baseline, the states `T` and `U` of a fold) are not compared: a case expects
+  each skip of the head after the step once. The `path` of a `state.replay` is a JSON pointer into the case file, which
+  holds the host's record (`/history/2/commit/captures/0/ops/1`, `/start/seeds/0`); the `path` of a load diagnostic
+  points into its document (above), as does the `path` State §14 gives a bind diagnostic, an effect's
+  `state.effect_error` or a book capture's `capture.error`; `"path": null` asserts that a diagnostic has none, as State
+  §14 says of `state.locked`, `state.unsupported`, `state.level`, `state.migrate`, `state.manual_refused` and
+  `state.import`. `id` is the one State §14 gives: for the preset's findings as MORS Preset §14 gives it (a variable's
+  `name`, a capture's `id`, a block's `id` for a template write); for a book's as MORS Lore §6.8 does (an entry's ref
+  `"<binding>/<entry>"`, or the binding id); a namespace key for the bind diagnostics and `state.migrate`; the message
+  id for `state.replay`.
+
+Not yet in the format: stage capture records (the `captures` of `mors.preset.case`), several steps in one case, hidden
+messages, the stop of a generation that is `quiet` or `impersonate`, and greetings that a step reads from `cards` (a
+group member's greeting); they come with the first case that needs them.

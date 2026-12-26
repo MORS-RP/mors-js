@@ -6,15 +6,21 @@ import common from '@unicode/unicode-16.0.0/Case_Folding/C/symbols.js'
 import full from '@unicode/unicode-16.0.0/Case_Folding/F/symbols.js'
 const ajv = new Ajv({
   strict: false,
+  validateFormats: false,
   ownProperties: true,
   allErrors: true,
   code: { source: true, esm: true },
 })
 const validators = {}
-for (const kind of ['preset', 'lore']) {
-  const schema = JSON.parse(readFileSync('vendor/mors/schemas/' + kind + '/0.1/schema.json'))
+for (const [kind, version] of [
+  ['state', '0.1'],
+  ['preset', '0.1'],
+  ['lore', '0.1'],
+  ['lore', '0.2'],
+]) {
+  const schema = JSON.parse(readFileSync('vendor/mors/schemas/' + kind + '/' + version + '/schema.json'))
   ajv.addSchema(schema)
-  validators[kind + 'Schema'] = schema.$id
+  validators[kind + (version === '0.2' ? '2' : '') + 'Schema'] = schema.$id
 }
 const code =
   standalone(ajv, validators) +

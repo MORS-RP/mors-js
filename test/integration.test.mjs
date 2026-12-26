@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import {
   init,
+  stateStep,
   loadPreset,
   loadLorebooks,
   activate,
@@ -73,7 +74,7 @@ test('S1, S2, selected swipes, forks, hidden history, manual changes and reproce
       content: 'Edited [win 5]',
       commit: {
         template: [{ op: 'set', var: 'chat.score', value: 3 }],
-        captures: [{ op: 'add', var: 'chat.score', value: 1 }],
+        captures: [{ capture: 'win', ops: [{ op: 'add', var: 'chat.score', value: 1 }] }],
       },
       manual: [change.manual],
     },
@@ -83,7 +84,9 @@ test('S1, S2, selected swipes, forks, hidden history, manual changes and reproce
   const input = { preset, history: [message], trace: { includeText: true } }
   const updated = await reprocess(input, 'a')
   assert.equal(updated.stored, swipes[0].content)
-  assert.deepEqual(updated.commit.captures, [{ op: 'add', var: 'chat.score', value: 5 }])
+  assert.deepEqual(updated.commit.captures, [
+    { capture: 'win', ops: [{ op: 'add', var: 'chat.score', value: 5 }] },
+  ])
   swipes[0].commit = updated.commit
   for (const stateLevel of ['S1', 'S2']) {
     const done = await run({ ...input, stateLevel }, { text: 'OK [win 2]' })
@@ -217,7 +220,7 @@ test('timeouts interrupt matching, roll back captures, leave the worker reusable
   const text = 'a'.repeat(150)
   const result = await run({ preset, trace: true, timeoutMs: 10 }, { text })
   assert.equal(result.stored, text)
-  assert.equal(result.commit.capture_error.reason, 'timeout')
+  assert.equal(result.commit.capture_errors[0].reason, 'timeout')
   assert.equal(result.diagnostics[1].code, 'transform.timeout')
   const message = await processMessage({ preset }, { role: 'assistant', content: 'ab' })
   assert.equal(message.stored, 'x')
@@ -365,7 +368,7 @@ test('displaying history uses message state and leaves stored text untouched', a
       role: 'assistant',
       content: 'note',
       reasoning: 'note',
-      commit: { captures: [{ op: 'add', var: 'chat.score', value: 1 }] },
+      commit: { captures: [{ capture: 'win', ops: [{ op: 'add', var: 'chat.score', value: 1 }] }] },
     },
     {
       id: 'two',
@@ -381,5 +384,147 @@ test('displaying history uses message state and leaves stored text untouched', a
   assert.equal((await displayMessage({ ...input, stateLevel: 'S1' }, 'one')).display, '4')
   assert.equal((await displayMessage(input, 'two')).display, 'note')
   assert.equal(history[0].content, 'note')
+  preset.free()
+})
+
+test('State round trip keeps swipe-local folds, locks and the inactive alternative', async () => {
+  const preset = fixture()
+  let chat = { preset: preset.json }
+  const events = []
+  async function step(action) {
+    const previous = JSON.stringify(chat)
+    const result = await stateStep(chat, action)
+    assert.equal(JSON.stringify(chat), previous)
+    chat = result.chat
+    if (result.event) events.push(result.event)
+    return result
+  }
+  await step({ kind: 'send', id: 'u', text: 'Question' })
+  await step({ kind: 'reply', id: 'a', text: 'One [win 1]' })
+  await step({ kind: 'reply', type: 'swipe', target: 'a', text: 'Two [win 2]' })
+  await step({ kind: 'send', id: 'mid', text: 'Extra' })
+  await step({
+    kind: 'manual',
+    ops: [
+      { op: 'add', var: 'chat.score', value: 4 },
+      { op: 'lock', var: 'chat.score' },
+    ],
+  })
+  await step({ kind: 'reply', id: 'b', text: 'Continue [win 9]' })
+  const deleted = await step({ kind: 'delete', ids: ['mid'] })
+  assert.equal(deleted.state.chat.score, 7)
+  assert.deepEqual(deleted.state.locked, ['chat.score'])
+  assert.equal(chat.history[1].swipes[1].manual[0].ops[0].value, 7)
+  const other = await step({ kind: 'select_swipe', target: 'a', swipe: 0 })
+  assert.equal(other.state.chat.score, 11)
+  await step({ kind: 'select_swipe', target: 'a', swipe: 1 })
+  const doc = (await step({ kind: 'export' })).export
+  assert.equal(doc.log.messages[1].swipes.length, 2)
+  const bare = structuredClone(chat.history)
+  for (const m of bare)
+    for (const s of m.swipes ?? [m]) {
+      delete s.commit
+      delete s.manual
+    }
+  chat = { preset: preset.json, history: bare }
+  const restored = await step({ kind: 'import', document: doc })
+  assert.equal(restored.event.result, 'log')
+  assert.deepEqual(restored.state, deleted.state)
+  assert.deepEqual((await step({ kind: 'export' })).export, doc)
+  await run(
+    { preset, history: chat.history, start: chat.start, trace: { events } },
+    { text: 'Again [win 3]' },
+  )
+  preset.free()
+})
+test('State events and bracket keys are safe in private traces', async () => {
+  const preset = fixture({
+    variables: [{ name: 'debts', scope: 'chat', type: 'map', keys: 'lower', default: {} }],
+    blocks: [history, lore],
+    captures: ['reply', 'user', 'greeting'].map((source, i) => ({
+      id: 'c' + i,
+      source,
+      pattern: '\\[owe (\\w+)\\]',
+      ops: [{ op: 'set', var: 'chat.debts[$1]', value: '$1' }],
+    })),
+  })
+  const events = []
+  let chat = {
+    preset: preset.json,
+    card: { mors_state: { greetings: { 0: [{ var: 'chat.debts', value: { initial: 'Private' } }] } } },
+  }
+  for (const action of [
+    { kind: 'greeting', id: 'g', text: '[owe Private]', card_greeting: 0 },
+    { kind: 'send', id: 'u', text: 'Hi [owe Private]' },
+    { kind: 'edit', target: 'u', text: '[owe Private]' },
+    { kind: 'reprocess', target: 'u' },
+    { kind: 'rebuild' },
+    { kind: 'manual', ops: [{ op: 'lock', var: 'chat.debts' }] },
+  ]) {
+    const result = await stateStep(chat, action)
+    chat = result.chat
+    events.push(result.event)
+  }
+  const done = await run(
+    { preset, history: chat.history, start: chat.start, trace: { events } },
+    { text: 'Later [owe Private]' },
+  )
+  assert.equal(done.commit.captures[0].ops[0].var, 'chat.debts["Private"]')
+  assert.equal(done.trace.turns[0].commit.commit.captures[0].ops[0].var, 'chat.debts[?]')
+  assert(!JSON.stringify(done.trace).toLowerCase().includes('private'))
+  assert.equal(done.trace.turns[0].commit.diagnostics[0].data.var, 'chat.debts[?]')
+  preset.free()
+})
+test('Lore conditions see the snapshot while content sees conformed effects and template writes', async () => {
+  const preset = fixture({
+    variables: [],
+    uses: [{ namespace: 'pier' }],
+    captures: [],
+    blocks: [
+      {
+        id: 'see',
+        when: 'state.pier.tide == 1',
+        content: '{{state.pier.tide}} {{#set state.pier.tide = 10}}{{state.pier.tide}}',
+      },
+      lore,
+      history,
+    ],
+  })
+  const json = {
+    format: 'mors.lore',
+    version: '0.2',
+    book: {
+      name: 'Dock',
+      state: {
+        namespace: 'pier',
+        variables: [{ name: 'tide', type: 'number', default: 1, max_step: 2, writers: ['preset'] }],
+      },
+    },
+    entries: [
+      {
+        id: 'raise',
+        content: 'High water',
+        activation: { mode: 'always', when: "activations('raise') == 0" },
+        effects: [{ op: 'add', var: 'state.pier.tide', value: 1 }],
+      },
+    ],
+  }
+  const books = loadLorebooks([{ kind: 'chat', binding: 'water', json }])
+  assert(books.ok, JSON.stringify(books.diagnostics))
+  const first = await run({ books, preset, trace: { includeText: true } }, { text: 'Here' })
+  assert.equal(first.turn.messages[0].content, '2 3')
+  assert.equal(first.commit.template[0].value, 10)
+  assert.equal(first.stateAfter.namespaces.pier.tide, 3)
+  const m = {
+    id: 'a',
+    role: 'assistant',
+    content: 'Here',
+    activated: first.activated,
+    commit: first.commit,
+  }
+  const next = await run({ books, preset, history: [m], trace: true }, { text: 'Again' })
+  assert.deepEqual(next.activated, [])
+  assert.equal(next.trace.extensions['mors-rp.lore02'].stops[0].reason, 'state_condition')
+  assert(!next.trace.producer.records.includes('lore'))
   preset.free()
 })

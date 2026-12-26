@@ -36,3 +36,12 @@ export type {
 } from './common.js'
 export { refusalTrace, type TraceOptions, type HostEvent } from './trace.js'
 export type { Adapter } from './layout.js'
+export { stateStep, cardSeeds, type StateChat, type StateAction } from './history.js'
+export type {
+  StateLevel,
+  StartCommit,
+  ManualCommit,
+  AgentPart,
+  LorePart,
+  CapturePart,
+} from './common.js'

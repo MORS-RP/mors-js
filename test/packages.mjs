@@ -90,7 +90,7 @@ try {
  const chat=await openChat(app,readFileSync(process.argv[2],'utf8'),{format:'mors.lore',version:'0.1',book:{name:'Empty'},entries:[]})
  await chat.reply()
  assert.equal(app.history[0].content,'Hello.')
- assert.equal(app.history[0].commit.captures[0].value,5)
+ assert.equal(app.history[0].commit.captures[0].ops[0].value,5)
  chat.dispose()
  `,
   )

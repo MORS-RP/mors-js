@@ -1,9 +1,9 @@
 {
   "name": "@mors-rp/engine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "license": "Apache-2.0",
-  "description": "Embeddable MORS Lore, Preset and Trace engine",
+  "description": "Embeddable MORS Preset, Lore, State and Trace engine",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -17,7 +17,7 @@
     "THIRD_PARTY.txt"
   ],
   "dependencies": {
-    "@mors-rp/logic": "0.2.0"
+    "@mors-rp/logic": "0.3.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

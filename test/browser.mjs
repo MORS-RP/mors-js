@@ -35,7 +35,7 @@ try {
   await page.goto('http://127.0.0.1:' + server.address().port)
   const preset = JSON.parse(await readFile('vendor/mors/tests/preset/presets/lock.json'))
   const result = await page.evaluate(async (json) => {
-    const { init, assemble, loadPreset, commit } = await import('/engine/index.js')
+    const { init, assemble, loadPreset, commit, stateStep } = await import('/engine/index.js')
     await init()
     const { preset } = loadPreset(json)
     const turn = await assemble({
@@ -44,6 +44,19 @@ try {
       trace: { key: crypto.getRandomValues(new Uint8Array(32)) },
     })
     const done = await commit(turn, { text: 'Hello. [LEVEL 5]' })
+    const chat = {
+      preset: json,
+      history: [{ id: 'a', role: 'assistant', content: done.stored, commit: done.commit }],
+    }
+    const locked = await stateStep(chat, { kind: 'manual', ops: [{ op: 'lock', var: 'chat.level' }] })
+    const saved = await stateStep(locked.chat, { kind: 'export' })
+    const restored = await stateStep(chat, { kind: 'import', document: saved.export })
+    if (
+      restored.state.locked?.[0] !== 'chat.level' ||
+      restored.state.chat.level !== 5 ||
+      restored.event.result !== 'log'
+    )
+      throw Error('State round trip')
     preset.free()
     return {
       state: done.stateAfter,

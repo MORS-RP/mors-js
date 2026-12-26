@@ -24,7 +24,7 @@ if (exists) {
   const dep = read('package.json').dependencies['@mors-rp/logic']
   const locked = read('package-lock.json').packages['node_modules/@mors-rp/logic']
   assert.ok(!existsSync('vendor/logic'), 'Remove the bootstrap archive after Logic is published')
-  assert.equal(dep, '0.2.0', 'The release requires Logic 0.2.0')
+  assert.equal(dep, '0.3.0', 'The release requires Logic 0.3.0')
   assert.equal(locked?.version, dep, 'Pin Logic to the registry version')
   assert.equal(locked.resolved, 'https://registry.npmjs.org/@mors-rp/logic/-/logic-' + dep + '.tgz')
   assert.match(locked.integrity, /^sha512-/)

@@ -2,7 +2,11 @@ import Ajv from 'ajv/dist/2020.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { isDeepStrictEqual as same } from 'node:util'
-import { active, replay, apply } from '../dist/state.js'
+import { active, replay, derive } from '../dist/replay.js'
+import { apply, target as destination, group } from '../dist/operations.js'
+import { included } from '../dist/lore.js'
+import { bind } from '../dist/binding.js'
+import { stageLore } from '../dist/state.js'
 
 const schema = JSON.parse(
   readFileSync(new URL('../vendor/mors/schemas/trace/0.3/schema.json', import.meta.url)),
@@ -56,6 +60,17 @@ export function checkTrace(trace, input) {
   if (!['continue', 'swipe', 'regenerate'].includes(t.generation)) eq(t.target, null, 'turn_inputs')
   else if (t.requested_target != null) eq(t.target, t.requested_target, 'turn_inputs')
   if (t.message_id != null) eq(t.message_id, t.reply?.message_id, 'turn_inputs')
+  if (input.books) input = { ...input, books: included(input.books, input.loreSettings?.lore) }
+  const rules = bind(
+    {
+      preset: p.json,
+      books: input.stateBooks ?? input.books?.books.filter((b) => b.json.version === '0.2'),
+      agents: input.agents,
+      stateLevel: input.stateLevel,
+    },
+    [],
+    p,
+  )
   const history = active(input.history ?? []),
     target = history.find((m) => m.id === t.target)
   const continuing = t.generation === 'continue' && target
@@ -149,7 +164,7 @@ export function checkTrace(trace, input) {
     for (const r of a.transforms) if (r.on.lore) check(refs.has(ref(r.on.lore)), 'ref_unresolved')
   }
   const roots = new Set(
-    'opt turn chat global char user card persona gen model history time group source'.split(' '),
+    'opt turn chat state global char user card persona gen model history time group source'.split(' '),
   )
   const stages = [a, s, ...(trace.events ?? [])].filter(Boolean)
   for (const stage of stages)
@@ -164,8 +179,12 @@ export function checkTrace(trace, input) {
             p.blocks.some((b) => b.id === r.block && b.source && b.template),
             'read_root',
           )
-      } else if (r.unit === 'when') check(['opt', 'chat'].includes(root), 'read_root')
-      else check(['opt', 'chat', 'global', 'char', 'user'].includes(root), 'read_root')
+      } else if (r.unit === 'when')
+        check(
+          (r.binding ? ['chat', 'state', 'global', 'history'] : ['opt', 'chat', 'state']).includes(root),
+          'read_root',
+        )
+      else check(['opt', 'state', 'chat', 'global', 'char', 'user'].includes(root), 'read_root')
       if (stage === a && r.on?.message) check(visible.has(r.on.message), 'removal_mismatch')
       if (!run.includes_text) eq(r.keys?.length ?? 0, r.path.split('[?]').length - 1, 'redaction')
     }
@@ -187,23 +206,42 @@ export function checkTrace(trace, input) {
     .filter((w) => w.staged)
     .map((w) => ({ op: 'set', var: w.target, value: w.value }))
   if (run.includes_text) {
-    let before = run.start_state
-    if (run.settings.state_level === 'S2') {
-      for (const m of history) {
-        if (m === target) break
-        before = replay(p, before, m, [])
-      }
-      if (continuing) before = replay(p, before, target, [], 'snapshot')
-      eq(before, a.snapshot, 'state_drift')
-    }
-    const chat = structuredClone(a.snapshot.chat),
-      changed = {}
+    const prefix = target ? history.slice(0, history.indexOf(target)) : history
+    const base = derive(rules, input.start, prefix, [], input.state).state
+    const before = continuing ? replay(rules, base, target, [], 'snapshot') : base
+    eq(structuredClone(before), a.snapshot, 'state_drift')
+    const admitted =
+      t.entries?.filter((e) => ['delivered', 'dropped'].includes(e.result)).map((e) => ref(e.ref)) ??
+      [
+        ...Object.values(input.lore?.anchors ?? {}).flat(),
+        ...Object.values(input.lore?.named ?? {}).flat(),
+        ...(input.lore?.at_depth ?? []),
+      ].map((e) => e.binding + '/' + e.id)
+    const effects = stageLore(rules, base, admitted, [])
+    const working = structuredClone(
+      continuing ? replay(rules, effects.state, target, [], 'snapshot', base) : effects.state,
+    )
+    working.locked = base.locked
+    const changed = { chat: {}, namespaces: {} }
     for (const op of template) {
-      apply(chat, p.types.chat, op)
-      const k = op.var.split('.')[1]
-      changed[k] = chat[k]
+      apply(rules, working, op, 'preset', base)
+      const { ns, name } = destination(op.var)
+      if (!rules.owners.has(ns)) continue
+      const result = ns === 'chat' ? changed.chat : (changed.namespaces[ns] ??= {})
+      result[name] = group(working, ns)[name]
     }
-    eq(changed, a.staged.chat, 'staged_mismatch')
+    eq(structuredClone(changed.chat), a.staged.chat, 'staged_mismatch')
+    eq(structuredClone(changed.namespaces), a.staged.namespaces ?? {}, 'staged_mismatch')
+    if (s?.commit) {
+      eq(s.commit.lore ?? [], effects.lore, 'lore_mismatch')
+      const after = replay(
+        rules,
+        base,
+        { commit: s.commit, manual: continuing ? target.manual : [] },
+        [],
+      )
+      eq(structuredClone(after), s.state_after, 'state_drift')
+    }
   }
   const order = (r) =>
     p.transforms.findIndex((x) => x.id === r.transform) +
@@ -257,11 +295,21 @@ export function checkTrace(trace, input) {
     if (['quiet', 'impersonate'].includes(t.generation)) eq(s.reason, t.generation, 'commit_status')
     if (continuing && t.reply) eq(t.reply.message_id, t.target, 'continue_mismatch')
     eq(
-      s.captures.map((x) => x.id),
-      s.commit ? p.captures.map((x) => x.id) : [],
+      s.captures.map((x) => [x.binding, x.id]),
+      s.commit ? rules.captures.map((x) => [x.doc.binding, x.id]) : [],
       'capture_mismatch',
     )
-    const ranges = []
+    const ranges = [],
+      protectedRanges = []
+    const errors = s.commit?.capture_errors ?? []
+    for (const e of errors) {
+      const r = s.captures.find((x) => x.id === e.capture && x.binding === e.binding)
+      check(r?.ran && !r.ops.length, 'capture_mismatch')
+      if (e.match != null) check(e.match < r.matches.length, 'capture_mismatch')
+      else check(!r.matches.length, 'capture_mismatch')
+      protectedRanges.push(...r.ranges)
+    }
+    eq(errors.length, s.diagnostics.filter((d) => d.code === 'capture.error').length, 'capture_mismatch')
     for (const [i, r] of s.captures.entries()) {
       eq(r.no_match, !r.matches.length, 'capture_mismatch')
       eq(r.matches.length, r.ranges.length, 'capture_mismatch')
@@ -272,7 +320,12 @@ export function checkTrace(trace, input) {
       for (const [x, y] of r.ranges) {
         check(x >= prev && y >= x && (continuing || y <= max), 'capture_mismatch')
         prev = y
-        if (p.captures[i].strip !== false && y > x && s.commit.captures) ranges.push([x, y])
+        if (
+          rules.captures[i].strip !== false &&
+          y > x &&
+          !protectedRanges.some(([a, b]) => Math.max(x, a) < Math.min(y, b))
+        )
+          ranges.push([x, y])
       }
     }
     const union = []
@@ -291,7 +344,9 @@ export function checkTrace(trace, input) {
       if (s.commit.captures)
         eq(
           s.commit.captures,
-          s.captures.flatMap((r) => r.ops),
+          s.captures
+            .filter((r) => r.ops.length)
+            .map((r) => ({ capture: r.id, ...(r.binding && { binding: r.binding }), ops: r.ops })),
           'commit_mismatch',
         )
     }
@@ -322,7 +377,10 @@ export function checkTrace(trace, input) {
       ...a.writes,
       ...a.picks,
       ...(s?.commit?.template ?? []),
-      ...(s?.commit?.captures ?? []),
+      ...(s?.commit?.captures ?? []).flatMap((x) => x.ops),
+      ...(s?.commit?.lore ?? []).flatMap((x) => x.ops),
+      ...(s?.commit?.fallbacks ?? []),
+      ...(s?.commit?.agents ?? []).flatMap((x) => x.ops),
     ])
       value(x.value)
     a.draws.forEach((d) => value(d.result))

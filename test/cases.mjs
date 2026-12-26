@@ -1,3 +1,4 @@
+import { compareCommit, checkHistory } from './state.mjs'
 import { checkTrace, checked } from './check-trace.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -25,11 +26,11 @@ function record(w, g, mode) {
           ? ['limit']
           : ({
               'preset.invalid': ['check'],
-              'capture.error': ['capture', 'match', 'op', 'reason'],
+              'capture.error': ['capture', 'match', 'op', 'reason', 'binding'],
               'logic.limit': ['limit'],
               'option.invalid_selection': ['reason'],
               'lore.unbound_anchor': ['slot', 'fallback'],
-            }[w.code] ?? [])
+            }[w.code] ?? Object.keys(v))
       return keys.every((x) => !(x in v) || same(v[x], g.data?.[x]))
     }
     if (mode === 'logic' && ['message', 'level'].includes(k)) return true
@@ -95,6 +96,9 @@ function compare(g, w, mode) {
         v.some((r, i) => !record(r, g[k][i], k === 'reads' ? 'read' : undefined))
       )
         equal(k, g[k], v)
+    } else if (k === 'staged' && mode === 'lore') {
+      for (const [name, value] of Object.entries(v))
+        equal(name, g[k][name] ?? (name === 'locked' ? [] : {}), value)
     } else if (['blocks', 'decisions'].includes(k)) {
       const index = {},
         key = k === 'blocks' ? 'id' : 'entry'
@@ -117,14 +121,12 @@ function compare(g, w, mode) {
         if (r.u === null ? u !== undefined : !(Math.abs(Math.trunc(u * 1e10) / 1e10 - r.u) < 5e-11))
           throw Error('roll ' + show(r) + ' got ' + u)
       }
-    else if (k === 'commit' && v?.capture_error) {
-      const { capture_error, ...rest } = g.commit
-      equal(k, rest, Object.fromEntries(Object.entries(v).filter(([k]) => k !== 'capture_error')))
-      if (!record(v.capture_error, capture_error)) equal(k, capture_error, v.capture_error)
-    } else equal(k, g[k], v)
+    else if (k === 'commit' && v) compareCommit(g.commit, v)
+    else equal(k, g[k], v)
   }
 }
 async function suite(name, rows, fn) {
+  const expected = { 'Lore 0.1': 83, 'Lore 0.2': 16, 'Lore vectors': 16, 'Logic WASM': 775, Preset: 135 }
   let passed = 0,
     skipped = 0,
     invalid = 0
@@ -141,6 +143,7 @@ async function suite(name, rows, fn) {
       console.log(e.caseError ? 'CASE ERROR' : 'FAIL', r.id, e.message.slice(0, 1400))
       process.exitCode = 1
     }
+  assert.equal(rows.length - skipped, expected[name], name + ' case count')
   console.log(
     name,
     passed + '/' + (rows.length - skipped - invalid),
@@ -266,47 +269,66 @@ const bridge = loadPreset({
     { id: 'history', source: { from: 'history' } },
   ],
 }).preset
-await suite('Lore', [...files('lore/cases'), ...files('lore/native')], async (r) => {
-  // Keyword fixtures without randomness may omit the seed. The bridge
-  // still needs one to record its synthetic generation reproducibly.
-  const seed = r.seed ?? '0'
-  checkSeed(seed)
-  const books = loadLorebooks(r.books.map((b) => ({ ...b, json: ref(r.dir, b.book) })))
-  const fixed = r.cost?.kind === 'fixed'
-  if (fixed)
-    check(
-      books.entries.every((e) => !e.id || e.ref in r.cost.costs),
-      'missing cost',
+for (const [suiteName, rows] of [
+  ['Lore 0.1', [...files('lore/cases'), ...files('lore/native')]],
+  ['Lore 0.2', files('lore/cases-0.2')],
+])
+  await suite(suiteName, rows, async (r) => {
+    // Keyword fixtures without randomness may omit the seed. The bridge
+    // still needs one to record its synthetic generation reproducibly.
+    const seed = r.seed ?? '0'
+    checkSeed(seed)
+    const books = loadLorebooks(
+      r.books
+        .filter((b) => !r.lore?.exclude?.includes(b.binding))
+        .map((b) => ({ ...b, json: ref(r.dir, b.book) })),
     )
-  const result = await activate(books, {
-    ...r,
-    seed,
-    countTokens: fixed ? (text, key) => r.cost.costs[key] : undefined,
+    const fixed = r.cost?.kind === 'fixed'
+    if (fixed)
+      check(
+        books.entries.every(
+          (e) => r.lore?.exclude?.includes(e.book.binding) || !e.id || e.ref in r.cost.costs,
+        ),
+        'missing cost',
+      )
+    const result = await activate(books, {
+      ...r,
+      preset: r.preset && ref(r.dir, r.preset),
+      stateLevel: r.engine?.window
+        ? { level: r.engine.level, window: r.engine.window }
+        : r.engine?.level,
+      seed,
+      countTokens: fixed ? (text, key) => r.cost.costs[key] : undefined,
+    })
+    check(r.seed !== undefined || !result.rolls.length, 'missing seed for a random draw')
+    const diagnostics = [...books.diagnostics, ...result.diagnostics].map((d) => ({
+      ...d,
+      ref: d.ref ?? d.id,
+      ...d.data,
+    }))
+    compare({ ...result, diagnostics }, r.expect, 'lore')
+    // A second pass through an actual Preset exercises the trace links across
+    // modules. The case itself compares only the standalone activation above.
+    const input = {
+      preset: bridge,
+      books,
+      history: (r.chat ?? []).map((m) => ({ ...m, content: m.text })),
+      authorNote: r.author_note === false ? null : '',
+      seed,
+      card: { name: r.names?.char },
+      persona: { name: r.names?.user },
+      loreSettings: {
+        profile: r.profile,
+        lore: r.lore,
+        evidence: r.evidence,
+        greeting: r.greeting,
+        context: r.context,
+        budget: r.budget,
+      },
+      trace: { mode: 'replayed' },
+    }
+    checkTrace((await assemble(input)).trace, input)
   })
-  check(r.seed !== undefined || !result.rolls.length, 'missing seed for a random draw')
-  const diagnostics = [...books.diagnostics, ...result.diagnostics].map((d) => ({ ...d, ...d.data }))
-  compare({ ...result, diagnostics }, r.expect)
-  // A second pass through an actual Preset exercises the trace links across
-  // modules. The case itself compares only the standalone activation above.
-  const input = {
-    preset: bridge,
-    books,
-    history: (r.chat ?? []).map((m) => ({ ...m, content: m.text })),
-    authorNote: r.author_note === false ? null : '',
-    seed,
-    card: { name: r.names?.char },
-    persona: { name: r.names?.user },
-    loreSettings: {
-      profile: r.profile,
-      evidence: r.evidence,
-      greeting: r.greeting,
-      context: r.context,
-      budget: r.budget,
-    },
-    trace: { mode: 'replayed' },
-  }
-  checkTrace((await assemble(input)).trace, input)
-})
 bridge.free()
 import { assemble, commit, loadPreset, refusalTrace } from '../dist/index.js'
 await suite('Preset', files('preset/cases'), async (r) => {
@@ -323,6 +345,7 @@ await suite('Preset', files('preset/cases'), async (r) => {
   check(['S0', 'S1', 'S2'].includes(r.engine?.state_level), 'missing state level')
   check(!r.clock || /(Z|[+-]\d\d:\d\d)$/i.test(r.clock.instant), 'clock offset')
   check((r.card?.examples ?? []).every(Array.isArray), 'examples must be dialogues')
+  checkHistory(r)
   check(!r.history?.some((m) => !m.id), 'message id')
   check(r.gen?.type !== 'continue' || !r.reply?.includes_prefill, 'continue prefill')
   const { preset, diagnostics: load } = loadPreset(ref(r.dir, r.preset))
@@ -342,6 +365,8 @@ await suite('Preset', files('preset/cases'), async (r) => {
       clock: r.clock,
       seed: r.seed,
       state: r.state,
+      start: r.start,
+      stateBooks: r.books?.map((b) => ({ ...b, json: ref(r.dir, b.book) })),
       global: r.global,
       lore: r.lore,
       selections: r.options,
@@ -349,7 +374,9 @@ await suite('Preset', files('preset/cases'), async (r) => {
       channels: r.channels,
       memory: r.memory,
       budget: { limitTokens: r.budget?.limit_tokens },
-      stateLevel: r.engine.state_level,
+      stateLevel: r.engine.state_window
+        ? { level: r.engine.state_level, window: r.engine.state_window }
+        : r.engine.state_level,
       allowOverrides: r.engine.allow_overrides,
       timeoutMs: r.engine.transform_timeout_ms,
       trace: { mode: r.reply ? 'replayed' : 'preview', includeText: true },

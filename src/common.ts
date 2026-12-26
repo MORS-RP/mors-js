@@ -15,25 +15,57 @@ export interface Message {
   role: Role
   content: string
 }
-export type State = { chat: Record<string, Json>; picks: Record<string, Json> }
+export type StateLevel = 'S0' | 'S1' | 'S2' | { level: 'S2'; window: number }
+export type State = {
+  chat: Record<string, Json>
+  picks: Record<string, Json>
+  namespaces?: Record<string, Record<string, Json>>
+  locked?: string[]
+}
+export type ManualCommit = { ops: Op[]; picks?: State['picks'] }
+export type StartCommit = { base?: State; seeds?: Op[]; manual?: ManualCommit[] }
+export type LorePart = { ref: { binding: string; entry: string }; ops: Op[] }
+export type CapturePart = { capture: string; binding?: string; ops: Op[] }
+export type AgentPart = { agent: string; phase?: string; ops: Op[] }
 export type Op = {
-  op: 'set' | 'unset' | 'append' | 'add' | 'push' | 'pop' | 'shift' | 'remove' | 'merge' | 'patch'
+  op:
+    | 'set'
+    | 'unset'
+    | 'append'
+    | 'add'
+    | 'push'
+    | 'pop'
+    | 'shift'
+    | 'remove'
+    | 'merge'
+    | 'patch'
+    | 'replace'
+    | 'upsert'
+    | 'delete'
+    | 'lock'
+    | 'unlock'
   var: string
   value?: Json
+  with?: Json
   key?: string
 }
 export type Commit = {
-  template: Op[]
-  picks: State['picks']
-  captures: Op[] | null
-  capture_error?: Obj
+  seeds?: Op[]
+  lore?: LorePart[]
+  template?: Op[]
+  picks?: State['picks']
+  captures?: CapturePart[]
+  capture_errors?: { capture: string; binding?: string; match?: number; op?: number; reason: string }[]
+  fallbacks?: Op[]
+  agents?: AgentPart[]
 }
 export type Swipe = {
   reasoning?: string
   content: string
   raw?: string
-  commit?: Partial<Commit>
-  manual?: { ops: Op[] }[]
+  card_greeting?: number
+  commit?: Commit | null
+  manual?: ManualCommit[]
   activated?: string[]
 }
 export type HistoryMessage = {
@@ -42,8 +74,10 @@ export type HistoryMessage = {
   name?: string
   hidden?: boolean
   kind?: string
+  card_greeting?: number
+  member?: number
   reasoning?: string
-} & (Swipe | { swipes: Swipe[]; active: number })
+} & (Swipe | { swipes: Swipe[]; active?: number })
 export type Counter = (text: string, ref?: string) => number
 export const count: Counter = (s) => Math.ceil([...s].length / 4)
 export const map = <T = any>(): Record<string, T> => Object.create(null)
@@ -77,7 +111,9 @@ export function inspect(
     const p = path + '/' + pointer(k)
     if (
       lore
-        ? /^\/(book\/state|entries\/\d+\/activation\/when)$/.test(p)
+        ? /^\/(book\/state|entries\/\d+\/(activation\/when|effects)|book\/when|groups\/\d+\/when)$/.test(
+            p,
+          )
         : /^\/variables\/\d+\/default$/.test(p)
     )
       continue
@@ -98,9 +134,10 @@ export function diag(
     'capture.error',
     'logic.parse',
     'logic.limit',
+    'state.namespace_conflict',
   ].includes(code)
     ? 'error'
-    : code === 'source.unknown_channel'
+    : ['source.unknown_channel', 'state.locked', 'state.migrate'].includes(code)
       ? 'info'
       : 'warning'
   return {

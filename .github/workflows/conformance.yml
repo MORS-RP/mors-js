@@ -30,7 +30,7 @@ jobs:
         run: |
           npm ci
           npm run build
-      - name: Run WASM, Lore, Preset, Trace and integration checks
+      - name: Run WASM, State, Lore, Preset, Trace and integration checks
         run: |
           node test/runtime.mjs
           npm test

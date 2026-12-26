@@ -4,17 +4,17 @@
 [![Monthly npm downloads](https://img.shields.io/npm/dm/@mors-rp/engine?color=007ec6)](https://www.npmjs.com/package/@mors-rp/engine)
 [![CI on main](https://img.shields.io/github/actions/workflow/status/MORS-RP/mors-js/conformance.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/MORS-RP/mors-js/actions/workflows/conformance.yml)
 
-An embeddable TypeScript / ESM engine for MORS Lore 0.1, Preset 0.1 and Trace 0.3. The host supplies the active chat path, model access and storage. The engine builds canonical messages, evaluates model output, and returns the data the host needs to keep. Its one runtime dependency is [@mors-rp/logic](https://github.com/MORS-RP/mors-logic-rs/tree/main/logic), the Rust interpreter compiled to WebAssembly.
+An embeddable TypeScript / ESM engine for MORS Lore 0.1 and 0.2, Preset 0.1 revision 16, State 0.1 and Trace 0.3. The host supplies the active chat path, model access and storage. The engine builds canonical messages, evaluates model output, and returns the data the host needs to keep. Its one runtime dependency is [@mors-rp/logic](https://github.com/MORS-RP/mors-logic-rs/tree/main/logic), the Rust interpreter compiled to WebAssembly.
 
 ## Install
 
 Install the engine in your app with
 
 ```sh
-npm install @mors-rp/engine@0.1.0
+npm install @mors-rp/engine@0.2.0
 ```
 
-npm installs `@mors-rp/logic@0.2.0` automatically. The packages export ESM and TypeScript declarations. Use a modern JS runtime with WebAssembly, module workers, Web Crypto, Intl and structuredClone. In the browser, serve the compiled modules with their relative paths intact, map `@mors-rp/logic` to its index module, and serve the WASM asset as `application/wasm`. With a bundler, ensure the WASM asset and `regex-worker.js` plus its imports are copied and the site's CSP permits them. `init(urlOrBytes)` can override the default binary location.
+npm installs `@mors-rp/logic@0.3.0` automatically. The packages export ESM and TypeScript declarations. Use a modern JS runtime with WebAssembly, module workers, Web Crypto, Intl and structuredClone. In the browser, serve the compiled modules with their relative paths intact, map `@mors-rp/logic` to its index module, and serve the WASM asset as `application/wasm`. With a bundler, ensure the WASM asset and `regex-worker.js` plus its imports are copied and the site's CSP permits them. `init(urlOrBytes)` can override the default binary location.
 
 ## A chat turn
 
@@ -67,15 +67,48 @@ export async function openChat(app, presetJson, loreJson) {
 - `processMessage(input, message, edit?, depth?)` runs send or edit transforms. `manual(preset, state, ops, messageId?, swipe?)` returns a validated manual batch and the updated state. Attach the batch to the active swipe, or update the start state for empty history. `reprocess(input, id)` recomputes captures on stored text and returns a replacement commit. Each also returns an event for the next trace.
 - Treat stored text as untrusted. Display output is a restricted formatting fragment. Apply the host's own rendering policy, especially if a Markdown or plugin pass follows. Never pass connection credentials as engine inputs.
 
+## State 0.1 and migrating to Engine 0.2
+
+In a chat host, persist the accepted message's `commit` with its active swipe. A successful capture now records `{ capture, binding?, ops }`. Check `capture_errors` for failures. Earlier Engine versions stored one flat list or a single error. The flat list does not identify capture boundaries. Preserve the original records and reconstruct them from raw replies and the original declarations where available. To carry only the current head, import a head-only snapshot. That cannot recover the history before the import.
+
+`stateStep(chat, action)` takes JSON data and returns a new `chat`, the derived `state`, diagnostics and, where applicable, a trace `event` and the message's `commit` and `stored` text. Pass parsed preset JSON or its State declarations as `chat.preset`. A compiled preset carries WASM handles and belongs in `assemble` instead. Provide books as bindings with a `json` field. No file access, model calls or storage are performed by the transition.
+
+```js
+import { init, stateStep } from '@mors-rp/engine'
+
+await init()
+const preset = {
+  id: 'ferry',
+  variables: [{ scope: 'chat', name: 'coins', type: 'number', default: 3, min: 0 }],
+}
+const sent = await stateStep({ preset }, { kind: 'send', id: 'u1', text: 'Pay the toll.' })
+const locked = await stateStep(sent.chat, {
+  kind: 'manual',
+  ops: [{ op: 'add', var: 'chat.coins', value: -1 }, { op: 'lock', var: 'chat.coins' }],
+})
+const saved = await stateStep(locked.chat, { kind: 'export' })
+const restored = await stateStep(sent.chat, { kind: 'import', document: saved.export })
+console.log(restored.state.chat.coins, restored.state.locked) // 2, ['chat.coins']
+```
+
+- `head` derives state. `send`, `greeting` and `reply` accept text in a State-only host. A reply can carry resolved template writes, picks, admitted Lore refs and external agent parts. Use `assemble`, `commit` and `processMessage` in a full preset host with transforms. Apply each result once. Save `processMessage`'s user commit on send.
+- `select_swipe`, `edit`, `manual`, `delete`, `fork`, `reprocess`, `rebuild` and `bind` change the supplied path or documents. A middle deletion records a manual fold. A tail deletion rolls back. Reprocess uses stored text, rebuild prefers raw text. Supply the returned `start`, `history` and `versions` from `chat` to the next assembly. `cardSeeds(cards)` supplies start seeds in member order for a new chat.
+- The default is S2 for the complete path provided by the caller. `stateLevel: { level: 'S2', window: 20 }` advertises a shorter guarantee. S1 does not guarantee rollback on earlier history edits. S0 matches and strips without persistent writes. S2 exports include the log, per-swipe SHA-256 hashes and owner versions. A mismatch on import uses the head as the start base and reports `state.import`. Exported snapshots contain **unredacted** story data.
+- Standalone `activate` uses `stateLevel`, `preset`, `state` and `global` for State-aware Lore 0.2. Omitting `stateLevel` there simulates a host without State. The result includes `lore_part` and `staged`. Use `lore: { exclude, budget, entries }` for per-chat switches, or `loreSettings.lore` in `assemble`. With preactivated text supply `stateBooks` for declarations and effects alongside `lore`.
+- State operations use the current owners, dependencies, writers and locks. Automatic operations share a message baseline. The commit stores the requested value, so earlier history edits can change the conformed result. Agent execution and conversion of MORS Chat files remain host responsibilities.
+
+
 ## Traces and privacy
 
 Tracing is off by default. Use `trace: true` for length redaction, or `trace: { mode: 'recorded', key, events }` for HMAC-SHA256 with a secret random Uint8Array of at least 32 bytes. Keep the key outside the trace. Use the same key to compare two runs privately. The returned event objects and `turn.assembly` are **unredacted**. Export only the projected trace, and review it first. Identifiers, numbers, lengths and input fingerprints can still disclose information.
 
 `turn.trace` covers assembly. `done.trace` covers the same generation through commit. Keep the latter when available. `mode: 'preview'` omits commit, even if the caller asks for a commit result. Use `'replayed'` when reconstructing a generation from supplied inputs. Text and book keys are independent opt-ins (`includeText`, `includeKeys`). For a schema refusal, call `await refusalTrace(json, diagnostics)`.
 
+Trace 0.3 cannot encode the Lore 0.2 stops `state_condition` and `max_activations`. On affected turns the producer omits the optional Lore decision record and writes the stopped refs and exact reasons to `extensions["mors-rp.lore02"].stops`. The standard assembly and commit records still include the State data. Use `activate` for the full standalone decision list.
+
 ## Reproduce from source
 
-Use Node 24 and npm. The lockfile pins Logic 0.2.0 from npm and records its SHA-512 integrity hash.
+Use Node 24 and npm. The lockfile pins Logic 0.3.0 from npm and records its SHA-512 integrity hash.
 
 ```sh
 gh repo clone MORS-RP/mors-js
@@ -93,7 +126,7 @@ The packaging test packs Engine under `artifacts` and runs the TypeScript consum
 
 ## Conformance
 
-Engine 0.1.0 targets [MORS ea67eb491f90d0124e325f029590027ee48808f5](https://github.com/MORS-RP/mors/tree/ea67eb491f90d0124e325f029590027ee48808f5). The suite with Logic 0.2.0 passed 775/775 Logic rows in both Rust and WASM, 16/16 Lore roll vectors, 81/81 portable Lore cases, 105/105 Preset cases and 12 integration tests. Ten informative native snapshots were skipped. The case runner checked 269 generated traces against the schema and local producer checks for §7. Chromium exercised WASM, module workers and HMAC. The [active pin](vendor/MORS_COMMIT) identifies the inputs used by each checkout.
+Engine 0.2.0 targets [preview-2026-12](https://github.com/MORS-RP/mors/tree/63ad5bfc96ba04e96fca51baa3890043b6817783). The [active pin](vendor/MORS_COMMIT) and SHA-256 manifest identify the inputs. All 775 WASM Logic rows, 135 Preset cases, 83 portable Lore 0.1 cases, 16 Lore 0.2 cases, 81 State cases and 16 roll vectors passed. Ten native Lore snapshots for other engines are informative. The runner checked 345 generated Trace 0.3 documents with the pinned schema and local §7 invariants. See [the report](NOTES.md) for choices, draft gaps and bundle measurements.
 
 ## Release process
 

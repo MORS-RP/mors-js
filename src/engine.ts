@@ -17,15 +17,32 @@ import {
   type Role,
 } from './common.js'
 import { evaluate, recordReads, resolve, type Preset } from './preset.js'
-import { active, replay, apply, capture, type CaptureRecord } from './state.js'
+import { active, replay, derive } from './replay.js'
+import { bind, host, roots as stateRoots } from './binding.js'
+import { counts } from './history.js'
+import { apply, target as opTarget } from './operations.js'
+import { capture, stageLore, finishParts, type CaptureRecord } from './state.js'
 import { Pipeline, displayFragment } from './transforms.js'
-import { activate, join, place, slots, type Books, type LoreInput, type Placed } from './lore.js'
+import {
+  activate,
+  included,
+  join,
+  place,
+  slots,
+  type Books,
+  type LoreInput,
+  type Placed,
+} from './lore.js'
 import { adapt, layout, type Adapter, type Unit, type Insertion } from './layout.js'
 import { produce, type TraceOptions, type HostEvent } from './trace.js'
 
 export interface Input {
   preset: Preset
   books?: Books
+  versions?: Record<string, string>
+  stateBooks?: import('./lore.js').Binding[]
+  start?: import('./common.js').StartCommit
+  agents?: import('./history.js').StateChat['agents']
   selections?: Record<string, Json>
   global?: State['chat']
   state?: Partial<State>
@@ -56,13 +73,16 @@ export interface Input {
     system_role?: boolean
     reasoning?: boolean
   }
-  stateLevel?: 'S0' | 'S1' | 'S2'
+  stateLevel?: import('./common.js').StateLevel
   allowOverrides?: boolean
   timeoutMs?: number
   seed?: string | bigint | (() => string | bigint)
   clock?: { instant: string; zone: string } | null | (() => { instant: string; zone: string })
   budget?: { limitTokens?: number | null; countTokens?: Counter; tokenizer?: string }
-  loreSettings?: Pick<LoreInput, 'manual' | 'evidence' | 'greeting' | 'budget' | 'context' | 'profile'>
+  loreSettings?: Pick<
+    LoreInput,
+    'manual' | 'evidence' | 'greeting' | 'budget' | 'context' | 'profile' | 'lore'
+  >
   lore?: {
     anchors?: Record<string, Obj[]>
     named?: Record<string, Obj[]>
@@ -75,6 +95,7 @@ export interface Input {
   trace?: boolean | TraceOptions
 }
 export interface Reply {
+  agents?: import('./common.js').AgentPart[]
   text: string
   id?: string
   includesPrefill?: boolean
@@ -184,6 +205,9 @@ function start(input: Input, diagnostics: Diagnostic[]) {
     personality: names(input.card?.personality ?? '', people),
     scenario: names(input.card?.scenario ?? '', people),
     tags: input.card?.tags ?? [],
+    system_prompt: input.allowOverrides === false ? '' : names(input.card?.system_prompt ?? '', people),
+    post_history:
+      input.allowOverrides === false ? '' : names(input.card?.post_history_instructions ?? '', people),
   }
   const persona = {
     name: people.user,
@@ -211,17 +235,34 @@ function start(input: Input, diagnostics: Diagnostic[]) {
     history[role + '_count'] = rows.length
     history['last_' + role] = rows.at(-1)?.content ?? null
   }
-  const start: State = structuredClone({
-    chat: { ...p.defaults.chat, ...(!s0 && input.state?.chat) },
-    picks: s0 ? {} : (input.state?.picks ?? {}),
-  })
-  let baseline = start
-  const after = new Map<Obj, State>()
-  for (const m of prior) {
-    if (!s0 && (m.commit || m.manual)) baseline = replay(p, baseline, m, diagnostics)
-    after.set(m, baseline)
+  const bindDiagnostics: Diagnostic[] = []
+  const boundBooks = input.books && included(input.books, input.loreSettings?.lore)
+  const rules = bind(
+    {
+      preset: p.json,
+      books: input.stateBooks ?? boundBooks?.books.filter((b) => b.json.version === '0.2'),
+      agents: input.agents,
+      stateLevel: level,
+    },
+    bindDiagnostics,
+    p,
+    boundBooks ? new Set() : undefined,
+  )
+  for (const [namespace, d] of rules.owners) {
+    const from = own(input.versions ?? {}, namespace)
+    if (from !== undefined && from !== d.version)
+      bindDiagnostics.push(
+        diag('state.migrate', namespace, undefined, { namespace, kind: 'version', from, to: d.version }),
+      )
   }
-  const snapshot = partial && !s0 ? replay(p, baseline, partial, diagnostics, 'snapshot') : baseline
+  diagnostics.push(...bindDiagnostics)
+  const {
+    state: baseline,
+    after,
+    before: start,
+  } = derive(rules, input.start, prior, diagnostics, input.state)
+  const snapshot = partial && !s0 ? replay(rules, baseline, partial, diagnostics, 'snapshot') : baseline
+  const block: Obj = {}
   const roots = {
     ...people,
     gen,
@@ -232,7 +273,7 @@ function start(input: Input, diagnostics: Diagnostic[]) {
     group: input.group ?? { active: [], members: [] },
     time: time(clock),
     turn: p.defaults.turn,
-    chat: snapshot.chat,
+    ...stateRoots(p.declarations, snapshot),
     global: input.global ?? {},
   }
   const config = {
@@ -243,11 +284,15 @@ function start(input: Input, diagnostics: Diagnostic[]) {
     chatTypes: p.types.chat,
     turnTypes: p.types.turn,
     ignoreChat: s0,
+    ...host(rules, p.declarations, baseline, diagnostics, block),
   }
   const scope = new Scope(config)
   const options = resolve(p, scope, input.selections ?? {}, diagnostics)
-  if (level < p.json.requires?.state) diagnostics.push(diag('state.level'))
   return {
+    rules,
+    bindDiagnostics,
+    block,
+    boundBooks,
     p,
     seed,
     clock,
@@ -290,28 +335,34 @@ async function prepareLore(input: Input, c: Context, pipe: Pipeline, cost: Count
     diagnostics = pipe.diagnostics
   let activation: Awaited<ReturnType<typeof activate>> | undefined
   if (input.books) {
-    activation = await activate(input.books, {
-      context: c.model.context != null ? { tokens: c.model.context } : undefined,
-      ...input.loreSettings,
-      placed,
-      author_note,
-      seed: c.seed,
-      timeoutMs: c.ms,
-      countTokens: cost,
-      names: c.people,
-      chat: c.prior.map((m) => ({
-        name: speaker(m, c),
-        role: m.role,
-        text: m.content,
-        activated: m.activated,
-        hidden: m.hidden,
-      })),
-      sources: {
-        character: c.card.description + '\n' + c.card.personality,
-        scenario: c.card.scenario,
-        persona: c.persona.description,
+    activation = await activate(
+      c.boundBooks!,
+      {
+        context: c.model.context != null ? { tokens: c.model.context } : undefined,
+        ...input.loreSettings,
+        state: c.snapshot,
+        global: input.global,
+        placed,
+        author_note,
+        seed: c.seed,
+        timeoutMs: c.ms,
+        countTokens: cost,
+        names: c.people,
+        chat: c.prior.map((m) => ({
+          name: speaker(m, c),
+          role: m.role,
+          text: m.content,
+          activated: m.activated,
+          hidden: m.hidden,
+        })),
+        sources: {
+          character: c.card.description + '\n' + c.card.personality,
+          scenario: c.card.scenario,
+          persona: c.persona.description,
+        },
       },
-    })
+      c.rules,
+    )
     diagnostics.push(...activation.diagnostics)
     Object.assign(buckets, activation.placed)
   } else if (input.lore) {
@@ -394,6 +445,11 @@ async function prepareLore(input: Input, c: Context, pipe: Pipeline, cost: Count
   }
 }
 const contexts = new WeakMap<Turn, Obj>()
+function setState(scope: Scope, p: Preset, state: State) {
+  const view = stateRoots(p.declarations, state)
+  scope.setRoot('chat', view.chat)
+  scope.setRoot('state', view.state)
+}
 export async function assemble(input: Input): Promise<Turn> {
   const diagnostics: Diagnostic[] = [],
     c = start(input, diagnostics)
@@ -426,6 +482,18 @@ export async function assemble(input: Input): Promise<Turn> {
               : null
       return { id: b.id, ran: reason === null, reason }
     })
+    const admitted =
+      lore.activation?.activated ??
+      [
+        ...Object.values(input.lore?.anchors ?? {}).flat(),
+        ...Object.values(input.lore?.named ?? {}).flat(),
+        ...(input.lore?.at_depth ?? []),
+      ].map((e) => e.binding + '/' + e.id)
+    const effects = stageLore(c.rules, c.baseline, admitted, diagnostics)
+    const working = partial
+      ? replay(c.rules, effects.state, partial, [], 'snapshot', c.baseline)
+      : effects.state
+    setState(scope, p, working)
     const historyIndex = p.blocks.findIndex((b) => !b.invalid && b.source?.from === 'history')
     const unit = (role: Role, content: string, origin: Obj, owner?: number): Unit => ({
       role,
@@ -436,7 +504,7 @@ export async function assemble(input: Input): Promise<Turn> {
     })
     const historyBlock = p.blocks[historyIndex]
     async function render(m: Obj, state: State, depth: number, continuing = false) {
-      scope.setRoot('chat', state.chat)
+      setState(scope, p, state)
       const role = ['user', 'assistant'].includes(m.role) ? m.role : 'system'
       const text = await pipe.run(m.content, role, 'prompt', { message: m.id, ...sw(m) }, depth)
       return unit(
@@ -491,9 +559,11 @@ export async function assemble(input: Input): Promise<Turn> {
         const empty = b.source && !source.trim()
         if (!empty && b.template) {
           if (b.source) scope.setRoot('source', source)
+          c.block.id = b.id
+          c.block.path = b.path
           const result = evaluate(scope, b, diagnostics, 'content', b.template)
           recordReads(result, { block: b.id, unit: 'content' }, reads)
-          if (result.unsupported) diagnostics.push(diag('state.unsupported', b.id, b.path + '/content'))
+          if (result.unsupported) diagnostics.push(diag('state.unsupported', b.id))
           for (const d of result.draws) draws.push({ ...d, block: b.id })
           if (result.limit) {
             rec.reason = 'limit'
@@ -540,8 +610,10 @@ export async function assemble(input: Input): Promise<Turn> {
       staged: State = { chat: {}, picks: Object.fromEntries(picks.map((r) => [r.key, r.value])) }
     for (const w of writes)
       if (w.staged) {
-        const k = w.target.split('.')[1]
-        staged.chat[k] = (saved.roots.chat as Obj)[k]
+        const { ns, name } = opTarget(w.target)
+        if (ns === 'chat') staged.chat[name] = (saved.roots.chat as Obj)[name]
+        else if (c.rules.owners.has(ns))
+          ((staged.namespaces ??= map())[ns] ??= map())[name] = (saved.roots.state as Obj)[ns][name]
       }
     if (blocks[historyIndex]?.ran)
       for (const [i, m] of visible.entries())
@@ -549,7 +621,7 @@ export async function assemble(input: Input): Promise<Turn> {
           await render(m, c.level === 'S1' ? snapshot : c.after.get(m)!, visible.length - 1 - i),
         )
     const tail = partial
-      ? await render(partial, c.s0 ? snapshot : replay(p, c.baseline, partial, []), 0, true)
+      ? await render(partial, c.s0 ? snapshot : replay(c.rules, c.baseline, partial, []), 0, true)
       : undefined
     placements.forEach((pl, i) => {
       if (pl.position === 'depth' && parts[i].length && i !== historyIndex) {
@@ -626,6 +698,7 @@ export async function assemble(input: Input): Promise<Turn> {
       config: { ...c.config, roots: { ...c.config.roots, opt: options }, draws: consumed, work, loops },
       input,
       lore,
+      effects,
       assembly,
       starts:
         !partial &&
@@ -675,24 +748,50 @@ export async function commit(turn: Turn, reply: Reply): Promise<Done> {
         .map((w: Obj) => ({ op: 'set', var: w.target, value: w.value }))
       const template = [...(old?.template ?? []), ...updates],
         picks = { ...old?.picks, ...turn.staged.picks }
-      state = partial && !s0 ? replay(p, baseline, partial, [], 'template') : structuredClone(baseline)
-      for (const op of updates) apply(state.chat, p.types.chat, op)
+      state = structuredClone(c.effects.state)
+      if (partial && !s0)
+        state = replay(
+          c.rules,
+          state,
+          { ...partial, commit: { template: old?.template, picks: old?.picks } },
+          diagnostics,
+          'template',
+          baseline,
+        )
+      for (const op of updates) apply(c.rules, state, op, 'preset', baseline)
       state.picks = { ...state.picks, ...picks }
-      const result = await capture(p, scope, state, raw, s0, ms, diagnostics)
+      const result = await capture(
+        c.rules,
+        state,
+        raw,
+        'reply',
+        baseline,
+        ms,
+        diagnostics,
+        c.config.roots,
+      )
       commit = {
         template,
         picks,
-        captures: result.ops,
-        ...(result.error && { capture_error: result.error }),
+        ...result.parts,
+        ...(c.effects.lore.length && { lore: c.effects.lore }),
       }
       reads = result.reads
       captures = result.records
       stripped = result.stripped
       text = result.text
-      state = result.state
-      if (partial && !s0) state = replay(p, state, partial, diagnostics, 'manual')
-    } else if (c.target && !s0) state = replay(p, baseline, c.target, [])
-    scope.setRoot('chat', state.chat)
+      state = finishParts(
+        c.rules,
+        result.state,
+        baseline,
+        commit!,
+        diagnostics,
+        old || undefined,
+        reply.agents,
+      )
+      if (partial && !s0) state = replay(c.rules, state, partial, diagnostics, 'manual')
+    } else if (c.target && !s0) state = replay(c.rules, baseline, c.target, [])
+    setState(scope, p, state)
     const on = { reply: true },
       reasoning: Done['reasoning'] =
         reply.reasoning == null ? null : { R: reply.reasoning, stored: null, display: null }
@@ -757,16 +856,33 @@ export async function reprocess(
   event: HostEvent
 }> {
   const diagnostics: Diagnostic[] = [],
-    c = start({ ...input, gen: { type: 'regenerate', target: id } }, diagnostics)
+    path = active(input.history ?? []),
+    i = path.findIndex((m) => m.id === id)
+  if (i < 0) throw Error('Missing message ' + id)
+  const c = start(
+    { ...input, history: input.history?.slice(0, i), gen: { type: 'normal' } },
+    diagnostics,
+  )
   try {
-    const m = c.target,
+    const m = path[i],
       prior = m.commit ?? {}
-    const state = c.s0 ? c.start : replay(c.p, c.baseline, m, diagnostics, 'template')
-    const result = await capture(c.p, c.scope, state, m.content, c.s0, c.ms, diagnostics)
-    const before = m.commit ? { template: [], picks: {}, captures: [], ...m.commit } : null
-    const commit = result.error
-      ? before
-      : { template: prior.template ?? [], picks: prior.picks ?? {}, captures: result.ops }
+    const state = replay(c.rules, c.baseline, m, diagnostics, 'template')
+    const source = m.kind === 'greeting' ? 'greeting' : m.role === 'user' ? 'user' : 'reply'
+    const result = await capture(
+      c.rules,
+      state,
+      m.content,
+      source,
+      source === 'greeting' ? undefined : c.baseline,
+      c.ms,
+      diagnostics,
+      { ...c.config.roots, opt: c.options },
+    )
+    const before = m.commit ? { ...m.commit } : null
+    const commit = { ...(source === 'reply' && { template: [], picks: {} }), ...prior }
+    delete commit.captures
+    delete commit.capture_errors
+    Object.assign(commit, result.parts)
     const event: HostEvent = {
       kind: 'reprocess',
       message_id: id,
@@ -792,7 +908,7 @@ export async function displayMessage(input: Input, id: string) {
     if (index < 0) throw Error('Display needs the id of a message on the active path')
     const message = c.prior[index]
     const depth = c.prior.slice(index + 1).filter((m) => !m.hidden).length
-    if (c.level === 'S2') c.scope.setRoot('chat', c.after.get(message)!.chat)
+    if (c.level !== 'S1') setState(c.scope, c.p, c.after.get(message)!)
     const pipeline = new Pipeline(c.p, c.scope, c.people, c.ms, diagnostics)
     const show = async (text: string, role: string) =>
       displayFragment(await pipeline.run(text, role, 'display', { message: id, ...sw(message) }, depth))
@@ -825,7 +941,23 @@ export async function processMessage(
   try {
     const pipeline = new Pipeline(c.p, c.scope, c.people, c.ms, diagnostics)
     const target = { message: message.id ?? 'user', ...(edit && sw(path[index])) }
-    const stored = await pipeline.run(message.content, message.role, 'stored', target, depth, edit)
+    const accepted =
+      !edit && message.role === 'user'
+        ? await capture(c.rules, c.baseline, message.content, 'user', c.baseline, c.ms, diagnostics, {
+            opt: c.options,
+            history: counts(c.prior),
+            global: input.global ?? {},
+          })
+        : undefined
+    if (accepted) setState(c.scope, c.p, accepted.state)
+    const stored = await pipeline.run(
+      accepted?.text ?? message.content,
+      message.role,
+      'stored',
+      target,
+      depth,
+      edit,
+    )
     const event: HostEvent = {
       kind: edit ? 'edit' : 'send',
       message_id: target.message,
@@ -834,13 +966,14 @@ export async function processMessage(
         : { sent: message.content }),
       stored,
       diagnostics: [...diagnostics],
-      reads: [...pipeline.reads],
+      ...(accepted && { captures: accepted.records, commit: accepted.parts }),
+      reads: [...(accepted?.reads ?? []), ...pipeline.reads],
       ...pipeline.summary(['stored']),
     }
     const display = displayFragment(
       await pipeline.run(stored, message.role, 'display', { reply: true }, depth),
     )
-    return { stored, display, diagnostics, event }
+    return { stored, display, diagnostics, event, commit: accepted?.parts, stateAfter: accepted?.state }
   } finally {
     c.scope.free()
   }

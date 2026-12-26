@@ -1,10 +1,10 @@
-# Engine 0.1.0 verification and readings
+# Engine 0.2.0 verification and readings
 
 ## Scope and reproducibility
 
-This release uses [MORS ea67eb491f90d0124e325f029590027ee48808f5](https://github.com/MORS-RP/mors/tree/ea67eb491f90d0124e325f029590027ee48808f5), retrieved on 2026-12-25. [MORS_COMMIT](vendor/MORS_COMMIT) and [SHA256SUMS](vendor/SHA256SUMS) identify the 312 files in the active checkout. The Rust and JS reference tables at the release pin compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
+This release uses [MORS 63ad5bfc96ba04e96fca51baa3890043b6817783](https://github.com/MORS-RP/mors/tree/63ad5bfc96ba04e96fca51baa3890043b6817783), retrieved on 2026-12-26. [MORS_COMMIT](vendor/MORS_COMMIT) and [SHA256SUMS](vendor/SHA256SUMS) identify the 490 files in the active checkout. The Rust and JS reference tables at the release pin compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
 
-Engine depends on [Logic 0.2.0](https://www.npmjs.com/package/@mors-rp/logic/v/0.2.0) from npm. This release of Logic makes singleton read counts optional. The lockfile records the registry tarball and its SHA-512 integrity hash. A fresh consumer installs the packed Engine with Logic resolved from npm and checks both the version and the hash against the lockfile. The [Rust package](https://github.com/MORS-RP/mors-logic-rs) and Engine have independent staging workflows. Each stages the tested archive with provenance for maintainer approval.
+Engine depends on [Logic 0.3.0](https://www.npmjs.com/package/@mors-rp/logic/v/0.3.0) from npm. Logic 0.3.0 adds host functions, access metadata and synchronous staged-write hooks. The expression evaluator stays in Rust. The lockfile records the registry tarball and its SHA-512 integrity hash. A fresh consumer installs the packed Engine with Logic resolved from npm and checks both the version and the hash against the lockfile. The [Rust package](https://github.com/MORS-RP/mors-logic-rs) and Engine have independent staging workflows. Each stages the tested archive with provenance for maintainer approval.
 
 ## Results
 
@@ -13,43 +13,72 @@ Engine depends on [Logic 0.2.0](https://www.npmjs.com/package/@mors-rp/logic/v/0
 | Native Logic | 775/775 | 738 templates, 31 expressions, 6 RNG rows |
 | WASM Logic | 775/775 | Same data through the public JS binding |
 | Lore addressed rolls | 16/16 | Hash, SplitMix64, uniform value and weighted choice where listed |
-| Lore portable | 81/81 | Keyword and Extended cases |
+| Lore 0.1 portable | 83/83 | Keyword and Extended cases |
+| Lore 0.2 | 16/16 | Conditions, history, activation caps, effects and per-chat switches |
+| State 0.1 | 81/81 | Transitions, imports, migrations, manual operations and replay |
 | Lore native snapshots | 10 skipped | Informative policies for other engines, excluded per tests/FORMAT.md |
-| Preset | 105/105 | Load, assembly, commit, cases with partial expectations and diagnostics |
-| Trace 0.3 | 269 checked | 188 Preset projections including refusals and 81 integrated Lore assemblies |
-| Additional integration tests | 12/12 | State levels, edits, branches, display, adapters, deadlines, rollback, attribution and private traces |
+| Preset | 135/135 | Load, assembly, commit, cases with partial expectations and diagnostics |
+| Trace 0.3 | 345 checked | 246 Preset projections including refusals and 99 integrated Lore assemblies |
+| Additional integration tests | 15/15 | State levels, edits, branches, display, adapters, deadlines, rollback, attribution and private traces |
 | Browser | Passed | Chromium 156.0.8078.4, HTTP modules, WASM, module worker, capture, Web Crypto and both traces |
 | Installed packages | Passed | Engine archive and registry Logic in a fresh directory, strict TypeScript consumer, actual README example and a fixture turn |
-| Other Logic runtimes | Passed | Repeated evaluations of a custom host in Node, Bun and Deno |
+| Other Logic runtimes | Passed | Repeated evaluations of a custom host in Node and Bun |
 
 The conformance denominator follows the listed fields and policies in [tests/FORMAT.md](vendor/mors/tests/FORMAT.md). There were zero malformed cases. Each Lore case is also assembled with a small bridge preset to exercise references between the modules. That additional projection has its own layout and cost settings. Only the standalone activation is compared to the case's Lore expectations.
 
-The test-only Trace check uses the vendored JSON Schema (draft 2020-12) and local checks for the producer's one-turn records under §7. These cover record claims and ordering, input and reference consistency, placements, origins, read roots, picks, staging, commits, captures and strip ranges, transforms, removals, continuations, state and redaction. Fold checks use the engine's resolved-operation helpers. Checks requiring unavailable plain values are limited to what can be compared after redaction. The integration and browser traces are checked separately from the 269. There is no independent checker result or claim about arbitrary third-party traces. Hosted runs are recorded in [GitHub Actions](https://github.com/MORS-RP/mors-js/actions/workflows/conformance.yml).
+The test-only Trace check uses the vendored JSON Schema (draft 2020-12) and local checks for the producer's one-turn records under §7. These cover record claims and ordering, input and reference consistency, placements, origins, read roots, picks, staging, commits, captures and strip ranges, transforms, removals, continuations, state and redaction. Fold checks use the engine's resolved-operation helpers. Checks requiring unavailable plain values are limited to what can be compared after redaction. The integration and browser traces are checked separately from the 345. There is no independent checker result or claim about arbitrary third-party traces. Hosted runs are recorded in [GitHub Actions](https://github.com/MORS-RP/mors-js/actions/workflows/conformance.yml).
 
-Local toolchain used Rust 1.100.1, wasm-bindgen 0.2.130, Node 24.22.3, npm 11.19.1, Bun 1.5.0 and Deno 2.9.10. The full engine suite ran in Node. Browser and secondary-runtime checks are smoke tests. For commands see [README](README.md) and [CI](.github/workflows/conformance.yml).
+Local toolchain used Rust 1.100.1, wasm-bindgen 0.2.130, Node 24.22.3, npm 11.19.1, and Bun 1.5.0. The full engine suite ran in Node. Browser and secondary-runtime checks are smoke tests. For commands see [README](README.md) and [CI](.github/workflows/conformance.yml).
 
 ## Bundle measurements
 
-Measured after the release WASM build and TypeScript compilation. Bytes exclude declarations, documentation and npm archive metadata. JS files are concatenated for each size measurement, then compressed as one stream with `gzip -9nc`. Actual transfer size depends on the bundler and server.
+Measured with Logic from the staged Actions archive and the compiled TypeScript output. The combined stream uses WASM, Logic index and glue, then the Engine modules in filename order. Bytes exclude declarations, documentation and npm archive metadata. JS files are concatenated for each size measurement, then compressed as one stream with `gzip -9nc`. Actual transfer size depends on the bundler and server.
 
 | Component | Raw bytes | gzip bytes |
 | --- | ---: | ---: |
-| Logic WASM | 1,835,083 | 514,603 |
-| Logic ESM wrapper and generated glue | 16,260 | 3,673 |
-| Engine ESM, worker, generated validators and Unicode folding table | 431,266 | 66,247 |
-| Combined | 2,282,609 | 584,523 |
+| Logic WASM | 1,863,265 | 520,631 |
+| Logic ESM wrapper and generated glue | 18,006 | 4,142 |
+| Engine ESM, worker, generated validators and Unicode folding table | 786,005 | 115,474 |
+| Combined | 2,667,276 | 639,919 |
 
 The validators are compiled from the pinned schemas with Ajv standalone during the build. The generated module bundles its helpers and Unicode 16.0 common and full case folding data. The published file list excludes the test corpus, compiler, browser harness and development dependencies.
 
 ## API and implementation decisions
 
 - The synchronous loading functions consume parsed JSON or text after one asynchronous WASM initialization. A schema refusal has no usable preset. Other load errors can coexist with usable items, so a host may choose its own acceptance policy. Dispose a compiled preset only after all of its turns have finished.
-- The Rust host API owns syntax, expressions, declaration checks, capabilities, choices, picks, resource limits and random draws. Rust and WASM use the same evaluator. Values cross the boundary as JSON snapshots. This simplifies ownership but costs serialization time and memory for large histories or state maps. See the [native report](https://github.com/MORS-RP/mors-logic-rs/blob/c495d3b7a6d295f346ab31631980ce3d3ac49dca/NOTES.md) for Logic readings, including portable regex details.
+- The Rust host API owns syntax, expressions, declaration checks, capabilities, choices, picks, resource limits and random draws. Rust and WASM use the same evaluator. Values cross the boundary as JSON snapshots. This simplifies ownership but costs serialization time and memory for large histories or state maps. See the [native report](https://github.com/MORS-RP/mors-logic-rs/blob/b1d2e9d2e422bae0278aadb44d8547619956fc2d/NOTES.md) for Logic readings, including portable regex details.
 - RegExp matching and substitution run in a serial worker queue. The deadline can terminate the worker and the next job starts a fresh one. An overloaded queue increases overall latency. The worker is an asset for browser packaging. The implementation uses strict TypeScript for public host data and central result types. Schema-checked file contents and diagnostic and trace projections retain open JSON records.
 - A turn holds its own execution context via a weak reference keyed by the returned object. Its caller owns the messages, commits and event history. Each assembly reconstructs the supplied path. This avoids persistent caches and invalidation on a branch change. The cost grows with the length of the path and the size of the state snapshots.
 - Traces are optional, single-generation documents. A commit projection supersedes the assembly-only projection. A preview omits the commit stage. Replayed mode describes a generation the host re-ran. The host can attach ordered send, edit, manual and reprocess events. The producer leaves `replayable` false and does not embed an input bundle.
 - The loader never sends a document, calls a model or persists a key. The HMAC key is caller-owned. Trace protection does not extend to the in-memory turn, host events, raw or stored messages. Sensitive ids, lengths, numeric state, settings and input fingerprints can remain visible even with HMAC. Treat all exports as private.
-- The sparse crates.io index returned HTTP 404 for both `mors-logic` and `mors_logic` at the time of the check. No registration was visible. This does not reserve the name or guarantee acceptance. The native crate remains `publish = false`.
+- The pure `stateStep` interface accepts declarations and one action. Its result carries the next host-owned chat, the head, optional event and export, plus diagnostics. The S2 implementation replays the supplied history. S1 and limited-window modes can use the same path while it is available. Rebuild uses stored baselines and can cost quadratic time in the number of messages. Snapshots and traces rely on Web Crypto.
+- The breaking change is the capture record shape. There is no lossless inverse from older flat operation lists to capture boundaries. Keep the prior chat and raw texts when upgrading. Each current record and each effect or manual batch advances state atomically. An optional agent input carries already resolved parts only. No agent runtime, Chat file codec or storage backend is bundled.
+
+## Findings for the preview editors
+
+The implementation used the pinned text, schemas and case format. The editors' engine and the checker source were not consulted. The cases all agree with a reading of the text. **No case is disputed.** These decisions describe where a host needs a convention or where two passages need to be read together.
+
+| Section and exact wording | Interpretation and reason |
+| --- | --- |
+| State §3.2, “A default that does not fit its type is a load warning”, and §3.4, “or a numeric string” | A string default for a number fails the type test before coercion. Keep the written default and warn once. A later write may convert the same string, since the conversion rule applies when conforming. |
+| State §3.4, “Two keys that normalise to the same key fail”, and §6.3, “every string in it, map keys included, is a capture template” | If two source keys expand to identical strings, constructing a JSON object leaves its last member. Distinct expanded keys colliding during normalisation fail with `key_collision`. The text does not assign a failure reason at expansion. |
+| State §3.7, “a string literal naming a **declaration path**”, and §4.2, “Reads of a namespace that no bound owner holds, or of a variable its owner does not declare, give `null`.” | Check local declaration paths at load. A permitted foreign dependency can be absent, so retain its call and return null until the declaration is available. Restrict computed reads to a filtered view of permitted variables. |
+| State §14, “a book without a namespace”, and §8.1, “the lorebook of the binding for a lore part” | A recorded book without a current namespace has the generic writer `lore`. Check the particular book’s dependencies when making the part. An operation on an absent destination waits. The format does not preserve old writer declarations. |
+| State §5.1, “a non-empty JSON string”, and §6.2, “may also be `[<capture template>]`” | Quoted JSON bracket keys are literal resolved keys. Expand unquoted bracket templates, trim the result and quote it once. Compare dot and bracket forms by their decoded segments when merging group seeds. |
+| State §5.2, “on `null`: nothing” | A delete on a non-null scalar has no listed effect. Refuse it as `not_keyed`, the row’s only failure reason. Keyed upsert matches before conforming the whole list. |
+| State §6.5, “except any such range that overlaps” | Remove the entire successful range from the strip candidates before taking the union, even if only one code unit overlaps. This preserves failed matches intact without suppressing adjacent successes. |
+| Preset §9.6, “once per block, capture or entry that tried”, and State §8.2, “once per item that tried” | At S0 a capture without a match has no operation to try. Warn for a matching capture, even though its recorded operations are empty. A matching timeout is still an error. |
+| State §9.2, “the first member's seed is kept” | The rule says what to do between cards. Repeated paths on one card retain their listed order. Greeting seeds stay attached to their own swipe. |
+| State §10.3, “the operations of the deleted messages' active swipes on namespaces that no bound owner holds” | Preserve waiting operations in original order after the value and lock differences. Do not retain a whole capture for a single pending operation, since the bound part of it is already reflected in the fold. |
+| State §12.3, “every `sha256` given for an active swipe matches” | Align by position and the receiving chat’s active index. Check available hashes of active swipes, report one hash finding, and ignore inactive mismatches. Export all locally held swipes with hashes. |
+| Preset §8.2, “the target's manual commits”, and §9.4, “before the target's manual commits” | Continue content sees the target’s manual corrections, while locks and step limits for the new writes use the target baseline. On commit replay the new lore, the combined template and picks, captures, retained or replaced parts, then manual changes. |
+| Preset §14, “the block's id”, and State §14, “the key of the target's namespace” | Use the block id and target position for runtime template denials. Use the namespace key for bind-time denials. This keeps diagnostics attributable to the block that executed. |
+| Lore 0.2 §6.10, “It is not bound for the run” | Remove excluded books before grouping and binding. A separate load of the full library still describes that library. Filter before loading for chat-specific load diagnostics. A token override clears the inherited fraction and leaves other budget members intact. |
+| Lore 0.2 §6.11, “Each item that names a group of its scope covers all its members”, and §6.6, “namespace” | Scope group conditions with the Lore namespace, independent of the State key. Evaluate lazily in group, binding and document order, once per condition per activation. A group can constrain an entry in another binding. |
+| Lore 0.2 §11 L2-Q2, “A Trace revision is needed before Lore 0.2 runs can be traced.” | The pinned Trace 0.3 reason enum has neither `state_condition` nor `max_activations`. Keep both exact in activation decisions. On a turn that needs either, omit the optional standard `lore` record kind and retain those ref/reason pairs under `extensions["mors-rp.lore02"].stops`. Assembly and commit records, including committed lore operations, remain standard. This loses the standard decision and delivery comparison on those turns. No reason is recoded as a different stop. |
+| Trace §3.7, “a key that a capture took from a text” | Treat every bracket key as sensitive, including in an error or lock diagnostic, because a recorded path no longer identifies which characters came from the author. Emit `[?]` and the protected `keys` in path order. |
+
+
 
 ## Readings and limits
 
