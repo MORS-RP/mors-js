@@ -28,12 +28,12 @@ abc458c083335ea0a665dd02ca0480bfd0f917a2dcc86e80bf29be6d0a38b321  mors/spec/chat
 5b91c6226e0ee113f754f603aff3af65da480fde0ea80323c164d3ff72bf3304  mors/spec/logic/0.1/spec.md
 b7fca6f8186ea06bb4da51ca28ecba17d942df0563cacaa651785f3263291a13  mors/spec/lore/0.1/spec.md
 996dd9b6b6a5447e6ce888886defd6351391992684f7bcd03ad88b9a0cfc6cc7  mors/spec/lore/0.2/spec.md
-feb1325619136c6e5ad699f5e95e05fb1a25c1cd5a37c5f5911e00cd5f705a56  mors/spec/preset/0.1/spec.md
+e4e90129e633cd8d70b644208b2a672e8d7f3d10d058ced310af288972ecfbef  mors/spec/preset/0.1/spec.md
 6b7b68e4876df2747417ca5fdd29707c86f9bf016820557974fe9ec06e7ff6aa  mors/spec/state/0.1/spec.md
 a0c16f19e8805565d070c095bb5440482480e66399e347e8934e72356ae4b0f8  mors/spec/trace/0.2/spec.md
 29d94b90e6f7b717f5387c648b78543fb961496509aaed084ccfb047d847f266  mors/spec/trace/0.3/spec.md
 a8cc6c69db16d54968150c6edc71845c1c5e01de9f6e1b7f09146ee04973404d  mors/tests/FORMAT.md
-4c9b3f60b1a0aaa56fdccc4cbcc8562511a07f58eb1cf2dbfdf88af4d0597420  mors/tests/README.md
+300d0d3553771211c99f45632cf7168552addb7260c91f45d1bd4974b03c3bca  mors/tests/README.md
 5b566884365389ce66e5c72a1fbbdd67c6ab930fd78823a8ad700b947d2dc95e  mors/tests/logic/logic-cases.json
 c1c43d81d05d75c3d52c0f64e3aab10687a69f97460b3a24bc89537b4b934531  mors/tests/lore/README.md
 527d9b313504b7abc96b3b6386aedf387de9cd3041f3b0c338c49e125461b490  mors/tests/lore/books-0.2/breakwater-gates.json

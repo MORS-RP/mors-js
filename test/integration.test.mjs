@@ -646,7 +646,7 @@ test('reply, reasoning, history, edits and full traces use the same cleaned disp
   preset.free()
 })
 
-test('card and persona fields trim before substitution, examples and lore preserve their edges', async () => {
+test('only five card fields trim before substitution, persona, depth, examples and lore keep whitespace', async () => {
   const preset = fixture({
     blocks: [
       {
@@ -674,7 +674,7 @@ test('card and persona fields trim before substitution, examples and lore preser
     {
       preset,
       card,
-      persona: { name: 'Jo', description: ' sailor\u00a0' },
+      persona: { name: 'Jo', description: ' {{user}} sailor\u00a0' },
       lore: { anchors: { after_character: [{ binding: 'b', id: 'x', content: '  Port  ' }] } },
       trace: { includeText: true },
     },
@@ -682,12 +682,12 @@ test('card and persona fields trim before substitution, examples and lore preser
   )
   assert.deepEqual(
     done.turn.messages.map((m) => m.content),
-    ['[ Iris |calm|Jo||reply|sailor]', 'Keep', '  Jo?  ', '[  Port  ]', ' Iris !'],
+    ['[ Iris |calm|Jo||reply| Jo sailor\u00a0]', 'Keep', '  Jo?  ', '[  Port  ]', '\n Iris !  '],
   )
   for (const [prompt, expected] of [
     ['', undefined],
     [' \t\n', ' \t\n'],
-    ['  a  ', 'a'],
+    ['  a  ', '  a  '],
   ]) {
     const turn = await assemble({ preset, card: { depth_prompt: { depth: 0, prompt } } })
     const depth = turn.assembly.messages.find((m) => m.origin.depth_prompt)

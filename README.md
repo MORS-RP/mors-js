@@ -13,7 +13,7 @@
   <a href="https://www.npmjs.com/package/@mors-rp/engine"><img alt="@mors-rp/engine on npm" src="https://img.shields.io/npm/v/@mors-rp/engine?logo=npm&amp;logoColor=white&amp;color=AF0125"></a>
   <a href="https://www.npmjs.com/package/@mors-rp/engine"><img alt="Monthly npm downloads" src="https://img.shields.io/npm/dm/@mors-rp/engine?color=0011AA"></a>
   <a href="https://github.com/MORS-RP/mors-js/actions/workflows/conformance.yml"><img alt="CI on main" src="https://img.shields.io/github/actions/workflow/status/MORS-RP/mors-js/conformance.yml?branch=main&amp;label=CI&amp;logo=githubactions&amp;logoColor=white"></a>
-  <a href="https://github.com/MORS-RP/mors/tree/da3ce215db1fb7f4da3f2767f652e4effc2582f8"><img alt="MORS draft · December 2026" src="https://img.shields.io/badge/MORS-draft-06664A"></a>
+  <a href="https://github.com/MORS-RP/mors/tree/15815de9214b420bed27e72afbb7fdf13e8b1c77"><img alt="MORS draft · December 2026" src="https://img.shields.io/badge/MORS-draft-06664A"></a>
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@ Want to use MORS in a chat today? The [SillyTavern extension](https://github.com
 ## Install
 
 ```sh
-npm install @mors-rp/engine@0.2.2
+npm install @mors-rp/engine@0.2.3
 ```
 
 The package ships ES modules and TypeScript declarations. npm installs its only runtime dependency, [@mors-rp/logic](https://github.com/MORS-RP/mors-logic-rs/tree/main/logic) 0.3.0, the Rust interpreter compiled to WebAssembly.
@@ -140,7 +140,7 @@ export async function openChat(app, presetJson, loreJson) {
 
 `loadPreset` and `loadLorebooks` accept JSON values or JSON text. A schema refusal returns a null preset. Static errors can leave a usable preset with invalid items disabled. Inspect `ok` and `diagnostics` at load time. Give each book a unique binding without a slash. The default rank is the zero-based position among all bound books, ordered by kind (chat, persona, character, global) and then by input order. Explicit integer ranks replace individual positions. Ties use the binding id in code point order.
 
-Card and persona text is trimmed before name substitution. Examples and lore text keep their whitespace. A wholly whitespace depth prompt still emits a message under §6.2. See the [draft conflict](NOTES.md#open-preset-question) for the exception to §6.4.
+Before name substitution, the engine trims five card fields — `description`, `personality`, `scenario`, `system_prompt` and `post_history_instructions`. The depth prompt, persona description, example messages and lore entry text keep their surrounding whitespace at this step.
 
 Pass `books` and optional `loreSettings` to `assemble` for integrated activation. Use `activate(books, input)` to run Lore on its own. Manual activations use `binding/entry` strings. Retrieval evidence uses objects with `binding` and `entry`. An empty author's note retains its slots. Omit the note or use `null` to leave it out.
 
@@ -289,7 +289,7 @@ The engine sanitises reply and reasoning fragments after display transforms. For
 
 <img align="right" src="./assets/merge-11-mint.svg" width="100" alt="Merge smiling with his eyes closed">
 
-**Engine 0.2.2 passed the portable test suites** for the [December 2026 draft](https://github.com/MORS-RP/mors/tree/da3ce215db1fb7f4da3f2767f652e4effc2582f8). The runner also checked 345 generated Trace 0.3 documents against the pinned schema and local §7 invariants.
+**Engine 0.2.3 passed the portable test suites** for the [December 2026 draft](https://github.com/MORS-RP/mors/tree/15815de9214b420bed27e72afbb7fdf13e8b1c77). The runner also checked 345 generated Trace 0.3 documents against the pinned schema and local §7 invariants.
 
 | Module | Verified cases |
 | --- | ---: |

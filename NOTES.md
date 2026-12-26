@@ -1,16 +1,16 @@
-# Engine 0.2.2 verification and readings
+# Engine 0.2.3 verification and readings
 
 ## Scope and reproducibility
 
-This release uses [MORS da3ce215db1fb7f4da3f2767f652e4effc2582f8](https://github.com/MORS-RP/mors/tree/da3ce215db1fb7f4da3f2767f652e4effc2582f8), retrieved on 2026-12-26. [MORS_COMMIT](vendor/MORS_COMMIT) and [SHA256SUMS](vendor/SHA256SUMS) identify the 490 files in the active checkout. The Rust and JS reference tables at the release pin compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
+This release uses [MORS 15815de9214b420bed27e72afbb7fdf13e8b1c77](https://github.com/MORS-RP/mors/tree/15815de9214b420bed27e72afbb7fdf13e8b1c77), retrieved on 2026-12-26. [MORS_COMMIT](vendor/MORS_COMMIT) and [SHA256SUMS](vendor/SHA256SUMS) identify the 490 files in the active checkout. The Rust and JS reference tables at the release pin compare byte for byte. The runner reads the fixtures and their references directly. No case id controls execution, scoring or exclusions.
 
 Engine depends on [Logic 0.3.0](https://www.npmjs.com/package/@mors-rp/logic/v/0.3.0) from npm. Logic 0.3.0 adds host functions, access metadata and synchronous staged-write hooks. The expression evaluator stays in Rust. The lockfile records the registry tarball and its SHA-512 integrity hash. A fresh consumer installs the packed Engine with Logic resolved from npm and checks both the version and the hash against the lockfile. The [Rust package](https://github.com/MORS-RP/mors-logic-rs) and Engine have independent staging workflows. Each stages the tested archive with provenance for maintainer approval.
 
-Engine 0.2.2 is a patch release. Round 6 corrects behaviour within the existing Preset, Lore, State and Trace formats. Host calls, saved commits and the Logic dependency remain compatible. Applications that read the former custom stop list should read standard Lore decisions for new traces.
+Engine 0.2.3 is a patch release. Round 6 corrects behaviour within the existing Preset, Lore, State and Trace formats. Host calls, saved commits and the Logic dependency remain compatible. Applications that read the former custom stop list should read standard Lore decisions for new traces.
 
-### Open Preset question
+### Preset revision 17 correction
 
-At this pin, §6.4 says a whitespace-only field becomes empty, including the depth prompt. §6.2 says whitespace counts as text after name substitution. The [one-space fixture](vendor/mors/tests/preset/cases/hawser-depth-space-01.case.json) explicitly expects a one-space message and a missing-history warning. Applying §6.4 literally gave 134/135. We follow the specific §6.2 rule for all whitespace-only depth prompts until the text and fixture agree. An empty prompt contributes nothing. Nonblank depth prompts and all other listed fields are trimmed before substitution. Examples and lore text retain their edges. No fixture or comparison was changed.
+[The correction to §6.4](https://github.com/MORS-RP/mors/commit/15815de9214b420bed27e72afbb7fdf13e8b1c77) resolves the depth prompt question in §6.2. Trim only the five text fields of the `card` root before substituting names — description, personality, scenario, system prompt and post-history instructions. Preserve leading and trailing whitespace when substituting names in the depth prompt, persona description, examples and lore. An empty depth prompt contributes nothing. Whitespace alone is a message. Normal block output trimming still applies under §5.2.
 
 ## Results
 
@@ -30,7 +30,7 @@ At this pin, §6.4 says a whitespace-only field becomes empty, including the dep
 | Installed packages | Passed | Engine archive and registry Logic in a fresh directory, strict TypeScript consumer, actual README example and a fixture turn |
 | Other Logic runtimes | Passed | Repeated evaluations of a custom host in Node and Bun |
 
-Five additional integration scenarios cover field trimming and untouched examples and lore, single-string prefill including continuation, mixed ranks with exclusions and State ownership, nested capture collisions with rollback and scalar delete, and standard Trace stops, roles and budgets. The private-trace test also checks the 31/32-byte digest key boundary.
+Five additional integration scenarios cover the five trimmed fields and whitespace preservation in persona, depth, examples and lore, single-string prefill including continuation, mixed ranks with exclusions and State ownership, nested capture collisions with rollback and scalar delete, and standard Trace stops, roles and budgets. The private-trace test also checks the 31/32-byte digest key boundary.
 
 The conformance denominator follows the listed fields and policies in [tests/FORMAT.md](vendor/mors/tests/FORMAT.md). There were zero malformed cases. Each Lore case is also assembled with a small bridge preset to exercise references between the modules. That additional projection has its own layout and cost settings. Only the standalone activation is compared to the case's Lore expectations.
 
@@ -46,8 +46,8 @@ Measured with Logic 0.3.0 from npm and the compiled TypeScript output. The combi
 | --- | ---: | ---: |
 | Logic WASM | 1,863,265 | 520,631 |
 | Logic ESM wrapper and generated glue | 18,006 | 4,142 |
-| Engine ESM including the display module, worker, validators and Unicode table | 900,904 | 148,279 |
-| Combined | 2,782,175 | 673,941 |
+| Engine ESM including the display module, worker, validators and Unicode table | 900,735 | 148,166 |
+| Combined | 2,782,006 | 673,844 |
 
 The display module accounts for 113,921 bytes (32,864 gzip) within the Engine row. The [parse5](https://parse5.js.org/) 8.1.1 tokenizer and its entities 9.0.0 decoder supply HTML raw-text modes, character references, source offsets and SVG name adjustments. Bundling their used interfaces alone with the same esbuild settings gives 109,545 bytes (30,817 gzip). This build-time dependency ships inside the ESM module for Node and the browser. Hosts need no DOM shim or additional import map entry. See [third-party notices](THIRD_PARTY.txt).
 
@@ -55,7 +55,7 @@ The validators are compiled from the pinned schemas with Ajv standalone during t
 
 ## Display and questions for the Preset and Trace editors
 
-The existing allowlist covers every required removal in [Preset §11 item 4](https://github.com/MORS-RP/mors/blob/da3ce215db1fb7f4da3f2767f652e4effc2582f8/spec/preset/0.1/spec.md#11-data-is-inert-security). No listed element or URL needs a looser rule. The following differences concern additional removals and the limits of formatting support.
+The existing allowlist covers every required removal in [Preset §11 item 4](https://github.com/MORS-RP/mors/blob/15815de9214b420bed27e72afbb7fdf13e8b1c77/spec/preset/0.1/spec.md#11-data-is-inert-security). No listed element or URL needs a looser rule. The following differences concern additional removals and the limits of formatting support.
 
 - **Required removals.** Discard script, iframe, frameset, object, select, textarea and SVG foreignObject subtrees. Omit frame, embed, input, form, button, meta, base, link, set, animate, animateMotion and animateTransform tags, comments and event handlers. Button and label text stays visible. An unknown tag appears as text with its opening angle bracket escaped, including a closing tag such as `</thinking>`.
 - **Stricter removals.** Also discard template, noembed, noframes and noscript subtrees and declarations. Unwrap fieldset, label and option. Drop attributes outside the allowlist, including srcset, even when individual URLs could be safe. HTML formatting, tables, lists, headings, img, details, summary and common SVG shapes, gradients and filters survive. Unsupported markup such as picture, SVG image or textPath is shown as text.
