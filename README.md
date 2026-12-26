@@ -21,6 +21,8 @@
   <a href="#a-chat-turn">Quick start</a> ·
   <a href="#host-contract">Integration</a> ·
   <a href="#examples">Examples</a> ·
+  <a href="#state-01-and-migrating-to-engine-02">State</a> ·
+  <a href="#traces-and-privacy">Trace</a> ·
   <a href="#conformance">Conformance</a> ·
   <a href="https://docs.mors-rp.org">MORS docs</a>
 </p>
@@ -180,6 +182,18 @@ Swipes, regeneration and continuation take an optional assistant `gen.target` ID
 
 ## State 0.1 and migrating to Engine 0.2
 
+How long should a preset remember a value? A buoy flashes once, the lock keeps its water level between turns, and the same home port can appear in many chats.
+
+![A signal buoy represents turn.signal for one turn, a lock gauge represents chat.level for this chat, and a lighthouse represents global.port across chats.](./assets/state-scopes.svg)
+
+- **`turn.*`** starts each prompt assembly at the declared default or `null`.
+- **`chat.*`** follows the selected history. With S2, switching swipes also changes which updates the engine replays.
+- **`global.*`** comes from your app's cross-chat store. A preset can read these values. Only the host can change them.
+
+Lorebooks can own variables within the same chat. For example, [The Reach](vendor/mors/examples/state/the-reach.lore-fragment.json) tracks the first ferry crossing in `state.reach.crossed`. A preset declares access to the namespace in `uses`.
+
+### Saving state
+
 In a chat app, persist the accepted message's `commit` with its active swipe. If you only need state transitions, `stateStep(chat, action)` operates on JSON data without reading files, calling a model or writing to storage.
 
 | Level | What you can rely on |
@@ -234,13 +248,11 @@ S2 exports include the log, per-swipe SHA-256 hashes and owner versions. A misma
 
 ## Traces and privacy
 
-Why did the lighthouse appear in the prompt while the storm stayed out? A trace can show the keyword that matched and the manual entry the player left off. Here is the [SillyTavern extension](https://github.com/MORS-RP/SillyTavern-MORS) showing an example with text and book keys enabled.
+Tracing is **off by default**. With `trace: true`, the engine records text lengths in place of message text. In the [canal example](#a-chat-turn), the stored sentence becomes `{ "$redacted": { "length": 15 } }` in the trace. The water level remains visible.
 
-<p align="center">
-  <a href="https://github.com/MORS-RP/SillyTavern-MORS#guided-tour"><img src="https://raw.githubusercontent.com/MORS-RP/SillyTavern-MORS/08299050178165d4167a5c26e1750c7c1e59bf98/examples/images/trace-lore.png" width="720" alt="The SillyTavern MORS Trace viewer shows two lore entries sent by keyword and pattern. A third entry was skipped because manual activation was not requested."></a>
-</p>
+![The stored message “The gate opens.” appears as a length of 15 in the redacted trace. The numeric value of chat.level remains 5 on both sides.](./assets/private-trace.svg)
 
-Tracing is **off by default** in the engine. Set `trace: true` to replace text with lengths. `turn.trace` covers assembly. `done.trace` covers the same generation through commit. Keep the latter when available.
+`turn.trace` covers prompt assembly. After `commit`, keep the returned `trace` for the whole generation. To compare hidden text across runs, supply the same private key for both runs. The engine adds a keyed digest alongside each redacted length.
 
 **Review a trace before sharing it.** Export only the projected trace. Identifiers, numbers, lengths and input fingerprints can still disclose information. Returned event objects and `turn.assembly` are unredacted. Keep connection credentials out of engine inputs.
 
@@ -254,6 +266,14 @@ Use `trace: { mode: 'recorded', key, events }` for HMAC-SHA256 with a secret ran
 Trace 0.3 cannot encode the Lore 0.2 stops `state_condition` and `max_activations`. On affected turns the producer omits the optional Lore decision record and writes the stopped references and exact reasons to `extensions["mors-rp.lore02"].stops`. The standard assembly and commit records still include the State data. Use `activate` for the full standalone decision list.
 
 </details>
+
+### Inspect a trace in SillyTavern
+
+Why did the lighthouse appear in the prompt while the storm stayed out? A trace can show the keyword that matched and the manual entry the player left off. Here is the [SillyTavern extension](https://github.com/MORS-RP/SillyTavern-MORS) showing an example with text and book keys enabled.
+
+<p align="center">
+  <a href="https://github.com/MORS-RP/SillyTavern-MORS#guided-tour"><img src="https://raw.githubusercontent.com/MORS-RP/SillyTavern-MORS/08299050178165d4167a5c26e1750c7c1e59bf98/examples/images/trace-lore.png" width="720" alt="The SillyTavern MORS Trace viewer shows two lore entries sent by keyword and pattern. A third entry was skipped because manual activation was not requested."></a>
+</p>
 
 ## Display output
 
