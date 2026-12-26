@@ -11,7 +11,7 @@ An embeddable TypeScript / ESM engine for MORS Lore 0.1 and 0.2, Preset 0.1 revi
 Install the engine in your app with
 
 ```sh
-npm install @mors-rp/engine@0.2.0
+npm install @mors-rp/engine@0.2.1
 ```
 
 npm installs `@mors-rp/logic@0.3.0` automatically. The packages export ESM and TypeScript declarations. Use a modern JS runtime with WebAssembly, module workers, Web Crypto, Intl and structuredClone. In the browser, serve the compiled modules with their relative paths intact, map `@mors-rp/logic` to its index module, and serve the WASM asset as `application/wasm`. With a bundler, ensure the WASM asset and `regex-worker.js` plus its imports are copied and the site's CSP permits them. `init(urlOrBytes)` can override the default binary location.
@@ -66,6 +66,12 @@ export async function openChat(app, presetJson, loreJson) {
 - `displayMessage(input, id)` renders an existing message and its reasoning at the appropriate state and depth. It only runs display rules.
 - `processMessage(input, message, edit?, depth?)` runs send or edit transforms. `manual(preset, state, ops, messageId?, swipe?)` returns a validated manual batch and the updated state. Attach the batch to the active swipe, or update the start state for empty history. `reprocess(input, id)` recomputes captures on stored text and returns a replacement commit. Each also returns an event for the next trace.
 - Treat stored text as untrusted. Display output is a restricted formatting fragment. Apply the host's own rendering policy, especially if a Markdown or plugin pass follows. Never pass connection credentials as engine inputs.
+
+## Display output
+
+The engine sanitises reply and reasoning display fragments after the display transforms. Formatting, disclosure elements, inline SVG, HTML style blocks and inline CSS can survive. Unknown model tags stay visible as text. Store the original `stored` fields for history. Treat all display strings as untrusted when rendering them.
+
+**Hosts control CSS isolation and resource loading.** The engine does not scope CSS selectors or filter CSS `url()` references or imports. Apply your own media and stylesheet policy and sanitise the final HTML after Markdown, plugins or other rewrites. The [display notes](NOTES.md#display-and-questions-for-the-preset-and-trace-editors) cover URL attributes, Trace and SillyTavern behavior.
 
 ## State 0.1 and migrating to Engine 0.2
 
@@ -126,7 +132,7 @@ The packaging test packs Engine under `artifacts` and runs the TypeScript consum
 
 ## Conformance
 
-Engine 0.2.0 targets [preview-2026-12](https://github.com/MORS-RP/mors/tree/63ad5bfc96ba04e96fca51baa3890043b6817783). The [active pin](vendor/MORS_COMMIT) and SHA-256 manifest identify the inputs. All 775 WASM Logic rows, 135 Preset cases, 83 portable Lore 0.1 cases, 16 Lore 0.2 cases, 81 State cases and 16 roll vectors passed. Ten native Lore snapshots for other engines are informative. The runner checked 345 generated Trace 0.3 documents with the pinned schema and local §7 invariants. See [the report](NOTES.md) for choices, draft gaps and bundle measurements.
+Engine 0.2.1 targets [preview-2026-12](https://github.com/MORS-RP/mors/tree/63ad5bfc96ba04e96fca51baa3890043b6817783). The [active pin](vendor/MORS_COMMIT) and SHA-256 manifest identify the inputs. All 775 WASM Logic rows, 135 Preset cases, 83 portable Lore 0.1 cases, 16 Lore 0.2 cases, 81 State cases and 16 roll vectors passed. Ten native Lore snapshots for other engines are informative. The runner checked 345 generated Trace 0.3 documents with the pinned schema and local §7 invariants. See [the report](NOTES.md) for choices, draft gaps and bundle measurements.
 
 ## Release process
 

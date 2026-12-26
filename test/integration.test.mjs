@@ -1,4 +1,6 @@
 import { test } from 'node:test'
+import { displayFragment } from '../dist/display.js'
+import { card, unsafe } from './display-fixtures.mjs'
 import assert from 'node:assert/strict'
 import { createHmac } from 'node:crypto'
 import {
@@ -234,8 +236,7 @@ test('display allows inert formatting and suppresses active markup', async () =>
       text: '<b>fine</b><a href="javascript:alert(1)">x</a><script>alert(1)</script><div onclick="evil()">X</div>',
     },
   )
-  assert.match(d.display, /^<b>fine<\/b>/)
-  assert.doesNotMatch(d.display, /<(?:script|a |div )/)
+  assert.equal(d.display, '<b>fine</b><a>x</a><div>X</div>')
   assert.equal(d.trace, undefined)
   preset.free()
 })
@@ -526,5 +527,119 @@ test('Lore conditions see the snapshot while content sees conformed effects and 
   assert.deepEqual(next.activated, [])
   assert.equal(next.trace.extensions['mors-rp.lore02'].stops[0].reason, 'state_condition')
   assert(!next.trace.producer.records.includes('lore'))
+  preset.free()
+})
+
+test('display preserves CSS, Markdown, HTML, SVG casing and unknown model text', () => {
+  const canonical = card
+    .replace('<details open>', '<details open="">')
+    .replace('x1="0"\ny1=', 'x1="0" y1=')
+  assert.equal(displayFragment(card), canonical)
+  const css = '<style>\r\n.a > .b { content: "a & b < c" }\r\n</style>'
+  const text = '\n> quote & &#x2606;\r\n<Thinking val="abc">2 < 3</Thinking> and <unfinished'
+  assert.equal(displayFragment(css + text), css + text.replaceAll('<', '&lt;'))
+  const more =
+    '<article lang="en" data-index="1"><h3>Title</h3><hr><table><tr><td colspan="2">A</td></tr></table></article>' +
+    '<svg><filter id="f"><feGaussianBlur stdDeviation="3"/><feDropShadow dx="1"/></filter><use xlink:href="#g" filter="url(#f)"/></svg>'
+  assert.equal(displayFragment(more), more)
+})
+
+test('display rebuilds decoded attributes, limits URL schemes and keeps SVG links local', () => {
+  const pairs = [
+    [
+      '<DIV CLASS=x title=\'a &amp; "b" <c>\' onclick=x data-a="y" aria-label="ok">',
+      '<div class="x" title="a &amp; &quot;b&quot; &lt;c&gt;" data-a="y" aria-label="ok">',
+    ],
+    ['<img src="data:image/png;base64,abc" alt=t>', '<img src="data:image/png;base64,abc" alt="t">'],
+    ['<img src="data:text/html,test"><a href="data:image/gif,x">', '<img><a>'],
+    [
+      '<svg><use href=" #g "/><a xlink:href="/x"><text>OK</text></a></svg>',
+      '<svg><use href="#g"/><a><text>OK</text></a></svg>',
+    ],
+    ['<a href="java&#x09;script&colon;alert(1)">x</a><img src="file:///x">', '<a>x</a><img>'],
+    [
+      '<a href="ht&#116;ps://example.com/a?x=1&amp;y=2">',
+      '<a href="https://example.com/a?x=1&amp;y=2">',
+    ],
+    [
+      '<a href="mailto:test@example.org"><img src="../p.png">',
+      '<a href="mailto:test@example.org"><img src="../p.png">',
+    ],
+    [
+      '<a href="http://example.org"><a href="#here"><a href="/abc">',
+      '<a href="http://example.org"><a href="#here"><a href="/abc">',
+    ],
+  ]
+  for (const [source, expected] of pairs) {
+    assert.equal(displayFragment(source), expected)
+    assert.equal(displayFragment(expected), expected)
+  }
+})
+
+test('display removes embedded content, comments and controls while retaining labels and button text', () => {
+  for (const name of 'iframe frameset object noembed noframes noscript template textarea select script'.split(
+    ' ',
+  ))
+    assert.equal(displayFragment('A<' + name + '><b>hidden</b></' + name + '>B'), 'AB')
+  assert.equal(
+    displayFragment('<svg><foreignObject><p>hidden</p></foreignObject><circle/></svg>'),
+    '<svg><circle/></svg>',
+  )
+  assert.equal(
+    displayFragment(
+      '<form><fieldset><label>Keep<input></label><option> this</option><button> text</button></fieldset></form>',
+    ),
+    'Keep this text',
+  )
+  assert.equal(displayFragment('A<!--gone--><base><meta><link><frame><embed>B'), 'AB')
+  assert.equal(
+    displayFragment('<svg><set/><animate/><animateTransform/><animateMotion/></svg>'),
+    '<svg></svg>',
+  )
+  for (const sample of [
+    card,
+    ...unsafe,
+    unsafe.join('\n'),
+    '<style>p > b {}</style><b title="&#13;">x</b>',
+    '<style>.x { color: red }',
+    '<style>a > b { color: red } </style ',
+    '<style>p {}</style unfinished="',
+  ]) {
+    const clean = displayFragment(sample)
+    assert.doesNotMatch(
+      clean,
+      /<(?:script|iframe|object|embed|form|input|foreignObject|noscript|set|link|base|meta)\b/i,
+    )
+    assert.doesNotMatch(clean, /<[^>]+\s(?:on[a-z]+=|(?:xlink:)?href="javascript:)/i)
+    assert.equal(displayFragment(clean), clean)
+  }
+})
+
+test('reply, reasoning, history, edits and full traces use the same cleaned display', async () => {
+  const preset = fixture({
+    transforms: [
+      {
+        id: 'card',
+        find: 'note',
+        replace: '<details onclick="x"><summary>Hi</summary>note</details><script>x</script>',
+        inputs: ['assistant', 'reasoning'],
+        effects: ['display'],
+      },
+    ],
+  })
+  const expected = '<details><summary>Hi</summary>note</details>'
+  const d = await run({ preset, trace: { includeText: true } }, { text: 'note', reasoning: 'note' })
+  assert.equal(d.display, expected)
+  assert.equal(d.reasoning.display, expected)
+  assert.equal(d.stored, 'note')
+  assert.equal(d.reasoning.stored, 'note')
+  assert.equal(d.trace.turns[0].commit.display, expected)
+  assert.equal(d.trace.turns[0].commit.reasoning.display, expected)
+  const message = { id: 'a', role: 'assistant', content: 'note', reasoning: 'note', commit: d.commit }
+  const input = { preset, history: [message] }
+  const shown = await displayMessage(input, 'a')
+  assert.equal(shown.display, expected)
+  assert.equal(shown.reasoning, expected)
+  assert.equal((await processMessage(input, message, true)).display, expected)
   preset.free()
 })

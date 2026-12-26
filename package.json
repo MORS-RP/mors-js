@@ -1,6 +1,6 @@
 {
   "name": "@mors-rp/engine",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "license": "Apache-2.0",
   "description": "Embeddable MORS Preset, Lore, State and Trace engine",
@@ -24,12 +24,13 @@
     "@unicode/unicode-16.0.0": "^1.6.0",
     "ajv": "^8.17.1",
     "esbuild": "^0.27.0",
+    "parse5": "8.1.1",
     "playwright": "^1.60.0",
     "prettier": "^3.6.2",
     "typescript": "^5.9.3"
   },
   "scripts": {
-    "build": "node scripts/validators.mjs && tsc",
+    "build": "node scripts/validators.mjs && tsc && esbuild src/display.ts --bundle --target=es2022 --format=esm --minify --outfile=dist/display.js",
     "test": "node test/cases.mjs && node test/integration.test.mjs",
     "browser": "node test/browser.mjs",
     "test:packages": "node test/packages.mjs"

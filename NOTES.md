@@ -1,4 +1,4 @@
-# Engine 0.2.0 verification and readings
+# Engine 0.2.1 verification and readings
 
 ## Scope and reproducibility
 
@@ -19,8 +19,8 @@ Engine depends on [Logic 0.3.0](https://www.npmjs.com/package/@mors-rp/logic/v/0
 | Lore native snapshots | 10 skipped | Informative policies for other engines, excluded per tests/FORMAT.md |
 | Preset | 135/135 | Load, assembly, commit, cases with partial expectations and diagnostics |
 | Trace 0.3 | 345 checked | 246 Preset projections including refusals and 99 integrated Lore assemblies |
-| Additional integration tests | 15/15 | State levels, edits, branches, display, adapters, deadlines, rollback, attribution and private traces |
-| Browser | Passed | Chromium 156.0.8078.4, HTTP modules, WASM, module worker, capture, Web Crypto and both traces |
+| Additional integration tests | 19/19 | State levels, edits, branches, display, adapters, deadlines, rollback, attribution and private traces |
+| Browser | Passed | Chromium 156.0.8078.4, HTTP modules, WASM, module worker, capture, Web Crypto, both traces and detached DOM display checks |
 | Installed packages | Passed | Engine archive and registry Logic in a fresh directory, strict TypeScript consumer, actual README example and a fixture turn |
 | Other Logic runtimes | Passed | Repeated evaluations of a custom host in Node and Bun |
 
@@ -32,16 +32,34 @@ Local toolchain used Rust 1.100.1, wasm-bindgen 0.2.130, Node 24.22.3, npm 11.19
 
 ## Bundle measurements
 
-Measured with Logic from the staged Actions archive and the compiled TypeScript output. The combined stream uses WASM, Logic index and glue, then the Engine modules in filename order. Bytes exclude declarations, documentation and npm archive metadata. JS files are concatenated for each size measurement, then compressed as one stream with `gzip -9nc`. Actual transfer size depends on the bundler and server.
+Measured with Logic 0.3.0 from npm and the compiled TypeScript output. The combined stream uses WASM, Logic index and glue, then the Engine modules in filename order. Bytes exclude declarations, documentation and npm archive metadata. JS files are concatenated for each size measurement, then compressed as one stream with `gzip -9nc`. Actual transfer size depends on the bundler and server.
 
 | Component | Raw bytes | gzip bytes |
 | --- | ---: | ---: |
 | Logic WASM | 1,863,265 | 520,631 |
 | Logic ESM wrapper and generated glue | 18,006 | 4,142 |
-| Engine ESM, worker, generated validators and Unicode folding table | 786,005 | 115,474 |
-| Combined | 2,667,276 | 639,919 |
+| Engine ESM including the display module, worker, validators and Unicode table | 899,677 | 147,817 |
+| Combined | 2,780,948 | 673,546 |
+
+The display module accounts for 113,921 bytes (32,864 gzip) within the Engine row. The [parse5](https://parse5.js.org/) 8.1.1 tokenizer and its entities 9.0.0 decoder supply HTML raw-text modes, character references, source offsets and SVG name adjustments. Bundling their used interfaces alone with the same esbuild settings gives 109,545 bytes (30,817 gzip). This build-time dependency ships inside the ESM module for Node and the browser. Hosts need no DOM shim or additional import map entry. See [third-party notices](THIRD_PARTY.txt).
 
 The validators are compiled from the pinned schemas with Ajv standalone during the build. The generated module bundles its helpers and Unicode 16.0 common and full case folding data. The published file list excludes the test corpus, compiler, browser harness and development dependencies.
+
+## Display and questions for the Preset and Trace editors
+
+Engine 0.2.1 applies [Preset 0.1 §11 item 4](https://github.com/MORS-RP/mors/blob/eeb39c1837d3372096df8bd4fd308f0d32eedb46/spec/preset/0.1/spec.md#11-data-is-inert-security). The Preset and Trace texts at that revision match the vendored versions byte for byte. The public API, regex deadlines under §10.4 and conformance fixtures are unchanged.
+
+- **Meaning of “frames” and “forms”.** Remove iframe and frameset subtrees and void frame elements. Remove form, fieldset, label, button and option wrappers, preserving their visible contents. Drop input and the contents of select and textarea. The latter can contain option lists or raw field values. Other unknown tags, including model delimiters, appear as text with their opening angle brackets escaped.
+- **Additional removals.** Drop script content, embedded documents and fallback containers (object, embed, noembed, noframes, noscript), template and SVG foreignObject. These either embed another document, change parsing context or hide content for later use. Frame and embed are void in HTML. Omit comments, declarations, meta, base and link to avoid hidden markup, refresh, URL rewriting and external stylesheet links. Drop SVG set, animate, animateMotion and animateTransform because they can change attributes after filtering. CSS keyframes still work.
+- **Attributes and references.** Rebuild tags from allowed names and quoted, escaped values. Strip whitespace and controls from decoded URL attributes. Relative references, fragments, HTTP(S) and mailto are allowed. Only HTML img src may use data:image/… and only local fragments are accepted in SVG href and xlink:href. Resource size, image decoding, network access and fragment ID isolation belong to the host. Event attributes, srcset, form actions and other unlisted attributes are discarded.
+- **CSS and parsing.** Preserve HTML style text and inline CSS. Preserve Markdown, ampersands and line endings from source spans. A literal less-than in SVG style can begin a node, so encode it there and in unterminated style tails. The engine does not scope selectors or filter CSS url(), imports or CSS resources. The host must enforce its own network and style policy and sanitise again after Markdown or other rewrites. A future Display module should specify CSS isolation, allowed resources, malformed markup recovery and how hosts treat names shared by messages.
+- **Trace §2.6.** Does display mean the transform result before sanitisation or what the engine hands to the host? Engine 0.2.1 records the latter for both display and reasoning.display, before host Markdown, regex and styling. Redaction uses those same strings. R and stored retain their existing meanings. The distinction matters when comparing engines with different allowlists.
+
+### SillyTavern observations
+
+In a temporary SillyTavern 1.20.1 profile, the synthetic Ember Card rendered on both the reply and the reasoning. The SVG gradient and inline border survived, the reply disclosure toggled, and Forbid external media removed the external CSS background while keeping the colour. SillyTavern prefixes selectors with `.mes_text ` and rewrites class names. A matching element outside message text remained unaffected. The prefix is shared by all message bodies, so it does not isolate one message from another. Reasoning lives in a sibling `.mes_reasoning` element. It gets inline styling but the prefixed rule does not colour its heading. Keyframe names are shared.
+
+**Native regex scripts.** With a matching display script enabled in the same ST preset, the native AI-output rule ran after the extension's BEFORE_REGEX hook. The resulting DOM contained the ST wrapper around the MORS card. A converted rule can therefore apply twice, change the markup again, or miss if the first pass consumed its match. Only the MORS pass appears in the engine trace. The extension leaves the host's regex settings and ordering alone.
 
 ## API and implementation decisions
 
@@ -95,7 +113,6 @@ These are the places where the documents left a choice, conflicted, or needed a 
 | Preset §9.4, “an element whose key matches an existing one” | Merge by structural JSON equality, using the first matching existing object. An absent key has no match. JSON Patch operates on a private copy and rejects a final result without a root value. |
 | Preset §9.6, “S1, chat state”, and §10.3, “current state (S1)” | Both stateful levels can reconstruct the supplied path. For historical transforms S1 uses current state and S2 uses state through that message. Hosts retaining only S1 state can carry writes from discarded branches. |
 | Preset §10.4, “SHOULD allow at least 50 ms” and “a size limit” | Default to 100 ms per matching job, excluding startup and queue wait, including message transfer. A transform with an intermediate result above 16 Mi UTF-16 code units is treated as timed out. Native RegExp syntax and Unicode properties depend on the JS runtime. The portable-profile lint is a separate syntax scan. Exotic patterns beyond the fixtures may expose differences. |
-| Preset §11, “The full rendering contract is a later module” | Admit a small set of inert formatting elements with quoted class or title attributes. Escape other tag openings. Hosts that interpret Markdown or run plugins after this step must apply their final rendering policy too. |
 | Trace §3.7, “the user's secret” | Default to length redaction. An explicit HMAC key must contain at least 32 bytes and cannot be the public test key. Keys and text use separate opt-ins. No redaction is applied to host storage. |
 | Trace §7, “a skipped check neither passes nor fails” | The local checks only compare values the producer test can reconstruct. Plain-text fixtures exercise the state fold. Private integrations separately check HMAC digests, hidden fields and visible structure. |
 

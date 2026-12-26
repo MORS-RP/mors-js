@@ -133,10 +133,3 @@ export class Pipeline {
     return { transforms, unmatched, when_false }
   }
 }
-// Display is a text fragment. Admit only formatting tags with inert, quoted attributes.
-export function displayFragment(text: string) {
-  return text.replace(
-    /<(?!\/?(?:b|i|u|s|strong|em|code|br|small|sub|sup|mark|div|span|p)(?:[ \t]+(?:class|title)="[^"<>]*")*[ \t]*>)/gi,
-    '&lt;',
-  )
-}

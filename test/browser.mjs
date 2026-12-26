@@ -3,6 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
+import { card, unsafe } from './display-fixtures.mjs'
 import { checkTrace } from './check-trace.mjs'
 import { init, loadPreset } from '../dist/index.js'
 const paths = new Map([
@@ -33,6 +34,40 @@ try {
   const page = await browser.newPage()
   page.on('pageerror', (err) => console.error(err))
   await page.goto('http://127.0.0.1:' + server.address().port)
+  await page.evaluate(
+    async ({ card, unsafe }) => {
+      const { displayFragment } = await import('/engine/display.js')
+      for (const input of [card, ...unsafe, unsafe.join('\n')]) {
+        const result = displayFragment(input)
+        if (result !== displayFragment(result)) throw Error('Unstable display')
+        const root = document.createElement('div')
+        root.innerHTML = result
+        if (
+          root.querySelector(
+            'script, iframe, frame, frameset, object, embed, form, input, button, template, foreignObject, set, animate, base, meta, link',
+          )
+        )
+          throw Error('Unexpected element in ' + result)
+        for (const node of root.querySelectorAll('*')) {
+          for (const attr of node.attributes) {
+            if (/^on/i.test(attr.name) || /^javascript:/i.test(attr.value.replace(/[\s\p{Cc}]/gu, '')))
+              throw Error('Unexpected attribute ' + attr.name)
+            if (node instanceof SVGElement && attr.localName === 'href' && !attr.value.startsWith('#'))
+              throw Error('External SVG reference')
+          }
+        }
+        if (
+          input === card &&
+          (!root.querySelector('details')?.open ||
+            !root.querySelector('svg[viewBox] linearGradient#g1') ||
+            root.querySelector('style')?.textContent !== card.split('</style>')[0].slice(7))
+        )
+          throw Error('Incomplete display card')
+      }
+    },
+    { card, unsafe },
+  )
+  console.log('Chromium display markup and detached DOM checks passed')
   const preset = JSON.parse(await readFile('vendor/mors/tests/preset/presets/lock.json'))
   const result = await page.evaluate(async (json) => {
     const { init, assemble, loadPreset, commit, stateStep } = await import('/engine/index.js')

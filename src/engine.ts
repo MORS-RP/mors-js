@@ -22,7 +22,8 @@ import { bind, host, roots as stateRoots } from './binding.js'
 import { counts } from './history.js'
 import { apply, target as opTarget } from './operations.js'
 import { capture, stageLore, finishParts, type CaptureRecord } from './state.js'
-import { Pipeline, displayFragment } from './transforms.js'
+import { Pipeline } from './transforms.js'
+import { displayFragment } from './display.js'
 import {
   activate,
   included,
