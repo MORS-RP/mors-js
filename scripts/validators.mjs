@@ -22,8 +22,12 @@ for (const [kind, version] of [
   ajv.addSchema(schema)
   validators[kind + (version === '0.2' ? '2' : '') + 'Schema'] = schema.$id
 }
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
 const code =
   standalone(ajv, validators) +
+  '\nexport const engineVersion = ' +
+  JSON.stringify(version) +
+  ';' +
   '\nexport const folding = new Map(' +
   JSON.stringify([...common, ...full]) +
   ');'

@@ -200,19 +200,19 @@ function start(input: Input, diagnostics: Diagnostic[]) {
     reasoning: false,
     ...input.model,
   }
+  const field = (text?: string) => names(text?.trim() ?? '', people)
   const card = {
     name: people.char,
-    description: names(input.card?.description ?? '', people),
-    personality: names(input.card?.personality ?? '', people),
-    scenario: names(input.card?.scenario ?? '', people),
+    description: field(input.card?.description),
+    personality: field(input.card?.personality),
+    scenario: field(input.card?.scenario),
     tags: input.card?.tags ?? [],
-    system_prompt: input.allowOverrides === false ? '' : names(input.card?.system_prompt ?? '', people),
-    post_history:
-      input.allowOverrides === false ? '' : names(input.card?.post_history_instructions ?? '', people),
+    system_prompt: input.allowOverrides === false ? '' : field(input.card?.system_prompt),
+    post_history: input.allowOverrides === false ? '' : field(input.card?.post_history_instructions),
   }
   const persona = {
     name: people.user,
-    description: names(input.persona?.description ?? '', people),
+    description: field(input.persona?.description),
     pronouns: input.persona?.pronouns ?? null,
   }
   const path = active(input.history ?? [])
@@ -578,9 +578,9 @@ export async function assemble(input: Input): Promise<Turn> {
         } else if (!empty) output = source.trim()
         const override =
           b.override === 'card.system_prompt'
-            ? input.card?.system_prompt
+            ? input.card?.system_prompt?.trim()
             : b.override === 'card.post_history'
-              ? input.card?.post_history_instructions
+              ? input.card?.post_history_instructions?.trim()
               : undefined
         if (override && input.allowOverrides !== false) {
           output = names(override, c.people, output).trim()
@@ -632,7 +632,9 @@ export async function assemble(input: Input): Promise<Turn> {
     })
     const prompt = input.card?.depth_prompt
     if (prompt) {
-      const text = names(prompt.prompt, c.people)
+      // Preset §6.2 treats whitespace-only depth text as a message. Preserve it
+      // while trimming the edges of nonblank prompts before substitution (§6.4).
+      const text = names(prompt.prompt.trim() || prompt.prompt, c.people)
       if (text)
         insert.push({
           depth: prompt.depth,
@@ -660,7 +662,7 @@ export async function assemble(input: Input): Promise<Turn> {
     let boundary = messages.length
     while (boundary && messages[boundary - 1].role === 'assistant') boundary--
     const prefillMessages = messages.slice(boundary),
-      prefill = prefillMessages.map((m) => m.content).join('')
+      prefill = prefillMessages.map((m) => m.content).join('\n\n')
     if (prefillMessages.length && !c.model.prefill)
       diagnostics.push(diag('assembly.prefill_unsupported'))
     const kept = new Set(rendered.messages.flatMap((m) => m.origin.history ?? m.origin.continue ?? []))

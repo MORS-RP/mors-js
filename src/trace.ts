@@ -1,4 +1,5 @@
 import { object, own, count, type Obj, type Diagnostic } from './common.js'
+import { engineVersion } from './validators.js'
 import { join, refOf, type Ref, type Placed, type Book } from './lore.js'
 
 export type HostEvent = {
@@ -279,11 +280,7 @@ export async function produce(c: Obj, stage?: Obj, id?: string): Promise<Obj> {
   if (mode === 'preview') stage = undefined
   const records = ['assembly', 'assembly.reads', 'assembly.units', 'assembly.transforms']
   if (stage) records.push('commit', 'commit.reads', 'commit.transforms')
-  // Trace 0.3 has no enum for these Lore 0.2 eligibility reasons (L2-Q2).
-  const extraStops = lore.activation?.decisions
-    .filter((d: Obj) => ['max_activations', 'state_condition'].includes(d.reason))
-    .map((d: Obj) => ({ ref: refOf(d.entry), reason: d.reason }))
-  if (lore.activation && !extraStops.length) records.push('lore')
+  if (lore.activation) records.push('lore')
   const events = options.events?.map((e, seq) => {
     const event: Obj = { ...e, seq, diagnostics: e.diagnostics?.map(diagnostic) }
     if (!stage) for (const k of ['reads', 'transforms', 'unmatched', 'when_false']) delete event[k]
@@ -303,7 +300,7 @@ export async function produce(c: Obj, stage?: Obj, id?: string): Promise<Obj> {
       'via.manual',
     ],
     name: '@mors-rp/engine',
-    version: '0.2.0',
+    version: engineVersion,
     records,
     policy: 'portable',
     implements: {
@@ -423,7 +420,6 @@ export async function produce(c: Obj, stage?: Obj, id?: string): Promise<Obj> {
         run,
         events,
         turns: [t],
-        ...(extraStops?.length && { extensions: { 'mors-rp.lore02': { stops: extraStops } } }),
       },
       (_, v) => (typeof v === 'string' ? clean(v) : v),
     ),
@@ -450,7 +446,7 @@ export async function refusalTrace(
   return {
     format: 'mors.trace',
     version: '0.3',
-    producer: { name: '@mors-rp/engine', version: '0.2.0', records: [] },
+    producer: { name: '@mors-rp/engine', version: engineVersion, records: [] },
     run: {
       mode,
       seed: BigInt(seed).toString(),

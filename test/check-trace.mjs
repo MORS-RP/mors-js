@@ -132,6 +132,19 @@ export function checkTrace(trace, input) {
     'records',
   )
   if (claims.has('lore')) {
+    if (input.loreSettings?.budget == null) eq(run.settings.budget, {}, 'lore_settings')
+    check(Object.hasOwn(t.budget, 'limit'), 'lore_budget')
+    for (const { at } of t.deliveries)
+      eq(
+        'role' in at,
+        ['at_depth', 'author_note_top', 'author_note_bottom'].includes(at.anchor),
+        'delivery_role',
+      )
+    for (const { placement, reason, stopped_at } of t.entries) {
+      if (placement)
+        eq('role' in placement.requested, placement.requested.anchor === 'at_depth', 'requested_role')
+      if (['max_activations', 'state_condition'].includes(reason)) eq(stopped_at, 'eligibility', 'stage')
+    }
     eq(
       t.entries.map((d) => ref(d.ref)),
       input.books.entries.filter((e) => e.id).map((e) => e.ref),

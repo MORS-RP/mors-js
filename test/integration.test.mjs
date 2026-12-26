@@ -178,6 +178,7 @@ test('integrated Lore and HMAC protect text, book, computed keys, matches and st
     seed: () => 42n,
     trace: { mode: 'replayed', key },
   }
+  await assert.rejects(assemble({ ...input, trace: { key: key.subarray(1) } }), /at least 32/)
   const done = await run(input, { text: 'Private [win 4]' })
   assert.equal(done.turn.messages.at(-3).content, 'Luminous Pearl')
   assert.equal(done.trace.turns[0].deliveries.length, 2)
@@ -525,8 +526,9 @@ test('Lore conditions see the snapshot while content sees conformed effects and 
   }
   const next = await run({ books, preset, history: [m], trace: true }, { text: 'Again' })
   assert.deepEqual(next.activated, [])
-  assert.equal(next.trace.extensions['mors-rp.lore02'].stops[0].reason, 'state_condition')
-  assert(!next.trace.producer.records.includes('lore'))
+  assert(next.trace.producer.records.includes('lore'))
+  assert.equal(next.trace.turns[0].entries[0].reason, 'state_condition')
+  assert.equal(next.trace.extensions, undefined)
   preset.free()
 })
 
@@ -641,5 +643,225 @@ test('reply, reasoning, history, edits and full traces use the same cleaned disp
   assert.equal(shown.display, expected)
   assert.equal(shown.reasoning, expected)
   assert.equal((await processMessage(input, message, true)).display, expected)
+  preset.free()
+})
+
+test('card and persona fields trim before substitution, examples and lore preserve their edges', async () => {
+  const preset = fixture({
+    blocks: [
+      {
+        id: 'fields',
+        content:
+          '[{{card.description}}|{{card.personality}}|{{card.scenario}}|{{card.system_prompt}}|{{card.post_history}}|{{persona.description}}]',
+      },
+      { id: 'fallback', override: 'card.system_prompt', content: 'Keep' },
+      { id: 'samples', source: { from: 'examples' } },
+      { ...lore, content: '[{{source}}]' },
+      history,
+    ],
+  })
+  const card = {
+    name: ' Iris ',
+    description: '\uFEFF {{char}} \t',
+    personality: ' calm\n',
+    scenario: '  {{user}}  ',
+    system_prompt: ' \t ',
+    post_history_instructions: '  reply  ',
+    depth_prompt: { depth: 0, prompt: '\n{{char}}!  ' },
+    examples: [[{ role: 'user', content: '  {{user}}?  ' }]],
+  }
+  const done = await run(
+    {
+      preset,
+      card,
+      persona: { name: 'Jo', description: ' sailor\u00a0' },
+      lore: { anchors: { after_character: [{ binding: 'b', id: 'x', content: '  Port  ' }] } },
+      trace: { includeText: true },
+    },
+    { text: 'OK' },
+  )
+  assert.deepEqual(
+    done.turn.messages.map((m) => m.content),
+    ['[ Iris |calm|Jo||reply|sailor]', 'Keep', '  Jo?  ', '[  Port  ]', ' Iris !'],
+  )
+  for (const [prompt, expected] of [
+    ['', undefined],
+    [' \t\n', ' \t\n'],
+    ['  a  ', 'a'],
+  ]) {
+    const turn = await assemble({ preset, card: { depth_prompt: { depth: 0, prompt } } })
+    const depth = turn.assembly.messages.find((m) => m.origin.depth_prompt)
+    assert.equal(depth?.content, expected)
+  }
+  preset.free()
+})
+
+test('one-message prefill uses a blank line and preserves canonical message boundaries', async () => {
+  const preset = fixture({
+    blocks: [lore, history, { id: 'prefix', role: 'assistant', content: 'Listen' }],
+  })
+  const input = { preset, model: { prefill: true }, trace: { includeText: true } }
+  const continued = await run(
+    { ...input, gen: { type: 'continue' }, history: [{ id: 'a', role: 'assistant', content: 'Tide' }] },
+    { text: ' rises' },
+  )
+  assert.equal(continued.turn.prefill, 'Listen\n\nTide')
+  assert.deepEqual(
+    continued.turn.prefillMessages.map((m) => m.content),
+    ['Listen', 'Tide'],
+  )
+  assert.equal(continued.stored, 'Tide rises')
+  const echoed = await run(
+    { ...input, history: [{ id: 'a', role: 'assistant', content: 'First' }] },
+    { text: 'First\n\nListenEcho', includesPrefill: true },
+  )
+  assert.equal(echoed.stored, 'Echo')
+  preset.free()
+})
+
+test('mixed ranks include explicit positions, recompute after exclusions and govern State ownership', async () => {
+  const preset = fixture({ blocks: [lore, history] })
+  function book(binding, kind, rank) {
+    return {
+      binding,
+      kind,
+      rank,
+      json: {
+        format: 'mors.lore',
+        version: '0.2',
+        book: { name: binding },
+        entries: [{ id: 'dock', content: binding, activation: { mode: 'always' } }],
+      },
+    }
+  }
+  const bindings = [
+    book('alpha', 'global'),
+    book('zeta', 'persona', 2),
+    book('chat', 'chat'),
+    book('beta', 'global'),
+  ]
+  const books = loadLorebooks(bindings)
+  assert(books.ok, JSON.stringify(books.diagnostics))
+  assert.deepEqual(
+    books.books.map((b) => b.rank),
+    [2, 2, 0, 3],
+  )
+  const input = { preset, books, trace: { mode: 'replayed', includeText: true } }
+  const full = await run(input, { text: 'OK' })
+  assert.deepEqual(full.activated, ['chat/dock', 'alpha/dock', 'zeta/dock', 'beta/dock'])
+  const fewer = await run({ ...input, loreSettings: { lore: { exclude: ['chat'] } } }, { text: 'OK' })
+  assert.deepEqual(
+    fewer.trace.run.books.map((b) => b.settings.rank),
+    [1, 2, 2],
+  )
+  assert.deepEqual(fewer.activated, ['alpha/dock', 'beta/dock', 'zeta/dock'])
+  assert.deepEqual(
+    books.books.map((b) => b.rank),
+    [2, 2, 0, 3],
+  )
+  for (const b of bindings.slice(0, 2))
+    b.json.book.state = {
+      namespace: 'port',
+      variables: [{ name: 'owner', type: 'text', default: b.binding }],
+    }
+  const head = await stateStep({ preset: preset.json, books: bindings }, { kind: 'head' })
+  assert.equal(head.state.namespaces.port.owner, 'alpha')
+  preset.free()
+})
+
+test('a nested expanded key collision rolls back all matches, a plain delete fails independently', async () => {
+  const preset = fixture({
+    blocks: [lore, history],
+    variables: [
+      ...variables,
+      { name: 'box', scope: 'chat', type: 'map', default: {} },
+      { name: 'counts', scope: 'chat', type: 'map', values: { type: 'number' }, default: {} },
+    ],
+    captures: [
+      {
+        id: 'pair',
+        pattern: '(\\w+)=(\\w+)',
+        matches: 'all',
+        ops: [
+          { op: 'add', var: 'chat.score', value: 10 },
+          { op: 'set', var: 'chat.box', value: { nested: [{ $1: 'one', $2: 'two' }] } },
+        ],
+      },
+      {
+        id: 'typed',
+        pattern: 'count:(\\w+)',
+        ops: [{ op: 'set', var: 'chat.counts', value: { $1: 'invalid', same: '2' } }],
+      },
+      { id: 'erase', pattern: 'erase', ops: [{ op: 'delete', var: 'chat.score', value: 'x' }] },
+      ...captures,
+    ],
+  })
+  const input = { preset, trace: { includeText: true } }
+  const good = await run(input, { text: 'left=right' })
+  assert.deepEqual(good.stateAfter.chat.box.nested[0], { left: 'one', right: 'two' })
+  const typed = await run(input, { text: 'count:same' })
+  assert.equal(typed.diagnostics.find((d) => d.code === 'capture.error').data.reason, 'key_collision')
+  const done = await run(input, { text: 'a=b c=c erase [win 2]' })
+  assert.deepEqual(
+    done.diagnostics.filter((d) => d.code === 'capture.error').map((d) => d.data.reason),
+    ['key_collision', 'not_keyed'],
+  )
+  assert.deepEqual(
+    done.commit.captures.map((c) => c.capture),
+    ['win'],
+  )
+  assert.deepEqual(done.stateAfter.chat, { score: 3, box: {}, counts: {} })
+  assert.equal(done.stored, 'a=b c=c erase')
+  preset.free()
+})
+
+test('Trace keeps both eligibility stops, anchor roles and nullable lore limits in standard records', async () => {
+  const preset = fixture({
+    blocks: [
+      { id: 'first', source: { from: 'lore', anchor: 'before_character' } },
+      lore,
+      { id: 'note', role: 'user', source: { from: 'author_note' } },
+      history,
+    ],
+  })
+  const entries = [
+    { id: 'once', activation: { mode: 'always', timing: { max_activations: 1 } } },
+    { id: 'closed', activation: { mode: 'always', when: 'false' } },
+    { id: 'plain', placement: { slot: 'before_character' } },
+    { id: 'depth', placement: { slot: 'at_depth', depth: 0, role: 'assistant' } },
+    { id: 'top', placement: { slot: 'author_note_top' } },
+  ].map((e) => ({ content: e.id, activation: { mode: 'always' }, ...e }))
+  const books = loadLorebooks([
+    {
+      kind: 'chat',
+      binding: 'port',
+      json: { format: 'mors.lore', version: '0.2', book: { name: 'Port' }, entries },
+    },
+  ])
+  assert(books.ok, JSON.stringify(books.diagnostics))
+  const input = {
+    preset,
+    books,
+    authorNote: 'Note',
+    history: [{ id: 'a', role: 'assistant', content: 'Day', activated: ['port/once'] }],
+    trace: { mode: 'replayed' },
+  }
+  const { trace } = await run(input, { text: 'OK' })
+  assert(trace.producer.records.includes('lore'))
+  assert.equal(trace.extensions, undefined)
+  const [turn] = trace.turns
+  assert.deepEqual(
+    turn.entries.slice(0, 2).map((d) => d.reason),
+    ['max_activations', 'state_condition'],
+  )
+  assert.deepEqual(trace.run.settings.budget, {})
+  assert.equal(turn.budget.limit, null)
+  assert.deepEqual(Object.fromEntries(turn.deliveries.map(({ at }) => [at.anchor, at.role])), {
+    before_character: undefined,
+    author_note_top: 'user',
+    at_depth: 'assistant',
+  })
+  const limited = await run({ ...input, loreSettings: { budget: { tokens: 30 } } }, { text: 'OK' })
+  assert.equal(limited.trace.turns[0].budget.limit, 30)
   preset.free()
 })

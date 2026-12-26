@@ -13,7 +13,7 @@
   <a href="https://www.npmjs.com/package/@mors-rp/engine"><img alt="@mors-rp/engine on npm" src="https://img.shields.io/npm/v/@mors-rp/engine?logo=npm&amp;logoColor=white&amp;color=AF0125"></a>
   <a href="https://www.npmjs.com/package/@mors-rp/engine"><img alt="Monthly npm downloads" src="https://img.shields.io/npm/dm/@mors-rp/engine?color=0011AA"></a>
   <a href="https://github.com/MORS-RP/mors-js/actions/workflows/conformance.yml"><img alt="CI on main" src="https://img.shields.io/github/actions/workflow/status/MORS-RP/mors-js/conformance.yml?branch=main&amp;label=CI&amp;logo=githubactions&amp;logoColor=white"></a>
-  <a href="https://github.com/MORS-RP/mors/tree/63ad5bfc96ba04e96fca51baa3890043b6817783"><img alt="MORS draft · December 2026" src="https://img.shields.io/badge/MORS-draft-06664A"></a>
+  <a href="https://github.com/MORS-RP/mors/tree/da3ce215db1fb7f4da3f2767f652e4effc2582f8"><img alt="MORS draft · December 2026" src="https://img.shields.io/badge/MORS-draft-06664A"></a>
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@ Want to use MORS in a chat today? The [SillyTavern extension](https://github.com
 ## Install
 
 ```sh
-npm install @mors-rp/engine@0.2.1
+npm install @mors-rp/engine@0.2.2
 ```
 
 The package ships ES modules and TypeScript declarations. npm installs its only runtime dependency, [@mors-rp/logic](https://github.com/MORS-RP/mors-logic-rs/tree/main/logic) 0.3.0, the Rust interpreter compiled to WebAssembly.
@@ -138,7 +138,9 @@ export async function openChat(app, presetJson, loreJson) {
 <details>
 <summary>Loading presets and activating lorebooks</summary>
 
-`loadPreset` and `loadLorebooks` accept JSON values or JSON text. A schema refusal returns a null preset. Static errors can leave a usable preset with invalid items disabled. Inspect `ok` and `diagnostics` at load time. Give each book a unique binding without a slash. Optional integer ranks override the default order of chat, persona, character and global books.
+`loadPreset` and `loadLorebooks` accept JSON values or JSON text. A schema refusal returns a null preset. Static errors can leave a usable preset with invalid items disabled. Inspect `ok` and `diagnostics` at load time. Give each book a unique binding without a slash. The default rank is the zero-based position among all bound books, ordered by kind (chat, persona, character, global) and then by input order. Explicit integer ranks replace individual positions. Ties use the binding id in code point order.
+
+Card and persona text is trimmed before name substitution. Examples and lore text keep their whitespace. A wholly whitespace depth prompt still emits a message under §6.2. See the [draft conflict](NOTES.md#open-preset-question) for the exception to §6.4.
 
 Pass `books` and optional `loreSettings` to `assemble` for integrated activation. Use `activate(books, input)` to run Lore on its own. Manual activations use `binding/entry` strings. Retrieval evidence uses objects with `binding` and `entry`. An empty author's note retains its slots. Omit the note or use `null` to leave it out.
 
@@ -154,7 +156,7 @@ For standalone Lore 0.2 with State, pass `stateLevel`, `preset`, `state` and `gl
 - **Budget** · Reserve space for the reply before setting `limitTokens`. Supply a synchronous `countTokens(text, ref?)` that returns a nonnegative integer. The default counts one unit per four Unicode code points, rounded up per message.
 - **Reproducibility** · `seed` accepts a uint64 decimal or hexadecimal string, a bigint or a zero-argument supplier. The default comes from Web Crypto. Time fields are null when you omit the clock.
 - **Delivery** · `turn.messages` preserves canonical order. `toChatMessages` returns `{ messages }` for OpenAI and puts system text in a separate `system` field for Anthropic. The preset's `delivery.merge_system_messages` supplies the default.
-- **Prefill** · Set `model.prefill` to match what the adapter will send. The engine drops unsupported prefills from the request and reports `assembly.prefill_unsupported`. If a response echoes the prefix, pass `includesPrefill: true`. For a continuation, send only the new suffix to `commit`.
+- **Prefill** · Set `model.prefill` to match what the adapter will send. The single string `turn.prefill` joins trailing assistant messages with a blank line (`\n\n`). `turn.prefillMessages` retains each message. The engine drops unsupported prefills from the request and reports `assembly.prefill_unsupported`. If a response echoes the prefix, pass `includesPrefill: true`. For a continuation, send only the new suffix to `commit`.
 
 </details>
 
@@ -263,7 +265,7 @@ Use `trace: { mode: 'recorded', key, events }` for HMAC-SHA256 with a secret ran
 
 `mode: 'preview'` omits the commit from the trace even when the caller asks for a commit result. Use `'replayed'` when reconstructing a generation from supplied inputs. For a schema refusal, call `await refusalTrace(json, diagnostics)`.
 
-Trace 0.3 cannot encode the Lore 0.2 stops `state_condition` and `max_activations`. On affected turns the producer omits the optional Lore decision record and writes the stopped references and exact reasons to `extensions["mors-rp.lore02"].stops`. The standard assembly and commit records still include the State data. Use `activate` for the full standalone decision list.
+Trace 0.3 records Lore 0.2 stops for `state_condition` and `max_activations` alongside the other eligibility decisions in `turns[0].entries`. Without a token limit, the trace reports `budget.limit: null`. A replay with no lore budget records an empty object in `run.settings.budget`.
 
 </details>
 
@@ -287,13 +289,13 @@ The engine sanitises reply and reasoning fragments after display transforms. For
 
 <img align="right" src="./assets/merge-11-mint.svg" width="100" alt="Merge smiling with his eyes closed">
 
-**Engine 0.2.1 passed the portable test suites** for the [December 2026 draft](https://github.com/MORS-RP/mors/tree/63ad5bfc96ba04e96fca51baa3890043b6817783). The runner also checked 345 generated Trace 0.3 documents against the pinned schema and local §7 invariants.
+**Engine 0.2.2 passed the portable test suites** for the [December 2026 draft](https://github.com/MORS-RP/mors/tree/da3ce215db1fb7f4da3f2767f652e4effc2582f8). The runner also checked 345 generated Trace 0.3 documents against the pinned schema and local §7 invariants.
 
 | Module | Verified cases |
 | --- | ---: |
 | Logic 0.3.0 · WebAssembly | 775 / 775 |
-| Preset 0.1 · revision 16 | 135 / 135 |
-| Lore 0.1 · portable | 83 / 83 |
+| Preset 0.1 · revision 17 | 135 / 135 |
+| Lore 0.1 · revision 10 · portable | 83 / 83 |
 | Lore 0.2 | 16 / 16 |
 | Lore roll vectors | 16 / 16 |
 | State 0.1 | 81 / 81 |

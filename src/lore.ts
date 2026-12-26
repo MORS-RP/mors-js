@@ -14,6 +14,8 @@ import {
   diag,
   names,
   cmp,
+  bindingKinds,
+  defaultRanks,
   count,
   type Obj,
   type Names,
@@ -27,7 +29,7 @@ export interface Binding {
   rank?: number
   json: unknown
 }
-export type Book = Required<Omit<Binding, 'json'>> & { json: Obj }
+export type Book = Required<Omit<Binding, 'json'>> & { json: Obj; implicitRank?: true }
 export type Ref = { binding: string; entry: string }
 export type LoreBudget = { tokens?: number; max_entries?: number; context_fraction?: number }
 export interface LoreInput {
@@ -95,11 +97,10 @@ export function loadLorebooks(bindings: Binding[]): Books {
     diagnostics: Diagnostic[] = [],
     seen = new Set<string>(),
     groups = new Map<string, Group>()
-  const ranks = ['chat', 'persona', 'character', 'global']
-  for (const [i, b] of bindings.entries()) {
+  for (const b of bindings) {
     if (typeof b.binding !== 'string' || !b.binding || b.binding.includes('/') || seen.has(b.binding))
       throw Error('Expected unique binding ids without /')
-    if (!ranks.includes(b.kind) || (b.rank != null && !Number.isSafeInteger(b.rank)))
+    if (!bindingKinds.includes(b.kind) || (b.rank != null && !Number.isSafeInteger(b.rank)))
       throw Error('Expected a binding kind and optional integer rank')
     seen.add(b.binding)
     const json = parse(b.json),
@@ -122,10 +123,11 @@ export function loadLorebooks(bindings: Binding[]): Books {
         diagnostics.push({ ...diag('lore.invalid', undefined, undefined, { check }), ref: binding })
       continue
     }
-    const book = {
+    const book: Book = {
       binding,
       kind: b.kind,
-      rank: b.rank ?? ranks.indexOf(b.kind) * bindings.length + i,
+      rank: b.rank ?? 0,
+      ...(b.rank == null && { implicitRank: true }),
       json,
     }
     books.push(book)
@@ -188,6 +190,8 @@ export function loadLorebooks(bindings: Binding[]): Books {
       }
     }
   }
+  const ranks = defaultRanks(books)
+  for (const [i, book] of books.entries()) if (book.implicitRank) book.rank = ranks[i]
   if (books.some((b) => b.json.version === '0.2')) {
     const checks = conditions(
       { books, entries, groups: [], ok: true, diagnostics },
@@ -331,8 +335,12 @@ interface Candidate extends Entry {
 }
 export function included(loaded: Books, lore?: LoreInput['lore']) {
   const excluded = new Set(lore?.exclude)
-  if (!excluded.size) return loaded
-  return loadLorebooks(loaded.books.filter((b) => !excluded.has(b.binding)))
+  if (!excluded.size || !loaded.books.some((b) => excluded.has(b.binding))) return loaded
+  return loadLorebooks(
+    loaded.books
+      .filter((b) => !excluded.has(b.binding))
+      .map((b) => (b.implicitRank ? { ...b, rank: undefined } : b)),
+  )
 }
 export async function activate(loaded: Books, input: LoreInput, provided?: Rules) {
   loaded = included(loaded, input.lore)
@@ -668,7 +676,7 @@ export async function activate(loaded: Books, input: LoreInput, provided?: Rules
     )
   const budget = walk(
     budgetOrder.filter((c) => c.selected),
-    input.budget,
+    input.budget ?? {},
   )
   const placed = map<Placed[]>(),
     by_slot = map<string[]>(),

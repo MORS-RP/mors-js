@@ -2,6 +2,7 @@ import { compile, type Program, type Check, type Configuration, type Kind } from
 import {
   diag,
   cmp,
+  defaultRanks,
   map,
   own,
   object,
@@ -391,13 +392,8 @@ export function bind(input: BindInput, ds: Diagnostic[], loaded?: Obj, changed?:
         loaded?.declarations ??
           declarations(preset, 'preset', preset.id, changed && !changed.has('preset') ? [] : ds),
       ]
-  const ranked = books.map(
-    (b, i) =>
-      ({
-        ...b,
-        rank: b.rank ?? ['chat', 'persona', 'character', 'global'].indexOf(b.kind) * books.length + i,
-      }) as Obj,
-  )
+  const ranks = defaultRanks(books)
+  const ranked: Obj[] = books.map((b, i) => ({ ...b, rank: b.rank ?? ranks[i] }))
   for (const b of ranked.sort((a, b) => a.rank - b.rank || cmp(a.binding, b.binding))) {
     const j = typeof b.json === 'string' ? JSON.parse(b.json) : b.json
     if (j.version === '0.1') continue
